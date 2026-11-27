@@ -312,7 +312,7 @@
   let lastRun = null;                                  // the item started here last (it doesn't flash: see activeItems)
   let deckBoard = null;                                // the Stream Deck soundboard (playout-deck.js), below
   const localCd = () => { const e = performance.now() - local.t0; return { elapsed: e, remain: local.dur == null ? Infinity : local.dur * 1000 - e }; };
-  function runLocal(itemId, how) {                     // how: the playlist flow's {flow, fadeIn (ms), silent}; keep: the deck fades the rest on release
+  function runLocal(itemId, how) {                     // how: the playlist flow's {flow, fadeIn (ms), silent}; keep: the deck fades the rest on release; key: a deck key
     const it = show.items.find(x => x.id === itemId);
     if (flowOn()) {
       if (!(how && (how.flow || how.keep))) for (const p of playing.values()) if (p.run && p.item && p.item !== itemId) p.voice.fade(FLOW_MS);   // a jump: what was playing fades
@@ -322,7 +322,7 @@
     }
     local = { item: itemId, t0: performance.now(), dur: it && it.d > 0 ? it.d : null, fired: new Set(), prev: new Map() };
     lastRun = itemId;
-    for (const c of cues[itemId] || []) if (c.trigger === 'start') { local.fired.add(c.id); play(c, { run: true, item: itemId, fadeIn: how && how.fadeIn }); }
+    for (const c of cues[itemId] || []) if (c.trigger === 'start') { local.fired.add(c.id); play(c, { run: true, item: itemId, fadeIn: how && how.fadeIn, key: how && how.key }); }
     if (flow) prepare();                               // (the next one's clips ready for its crossfade)
     render();
   }
@@ -565,6 +565,24 @@
   const starting = new Set();                          // cue ids whose play() is getting ready (its file read, decoded)
   const measuring = { now: null, queue: new Set(), failed: new Set(), was: false };   // loudness: the cue being measured, those waiting, those that couldn't be
   const vid = $('vid');                                // video cues' element: in the Output box, or the floating window
+  // Dissolve between videos (the owner, 27 Nov 2026: a switch, off unless set; only with Playlist flow off, and only for a
+  // video a deck key starts while another is showing): a second element, stacked; the new video fades in over it in
+  // DISSOLVE_MS while the old one's sound fades out, then the old one stops. front: the element on top (shown).
+  const DISSOLVE_MS = 250, DISSOLVE = KEY + 'dissolve';
+  const vids = [vid, Object.assign(document.createElement('video'), { playsInline: true })];
+  vids[1].id = 'vid2'; vid.after(vids[1]);
+  let front = vid;
+  const dissolveOn = () => store.get(DISSOLVE) === '1';
+  $('deckdissolve').checked = dissolveOn();
+  $('deckdissolve').addEventListener('change', e => { e.target.blur(); if (e.target.checked) store.set(DISSOLVE, '1'); else store.del(DISSOLVE); });
+  function dissolveTo(el) {                            // el (behind, its video just started) fades in over the front one
+    const old = front;
+    front = el;
+    el.classList.remove('vin'); el.classList.add('vtop', 'vfade'); old.classList.remove('vtop', 'vfade', 'vin');
+    void el.offsetWidth;                               // (its opacity 0 taken, so the change below transitions)
+    el.classList.add('vin');
+    setTimeout(() => { if (front === el) el.classList.remove('vfade', 'vin'); }, DISSOLVE_MS + 100);
+  }
   async function play(c, how) {                        // how.run: played by an item started here (how.item); how.offset: s into it (joined partway); how.fadeIn: ms
     starting.add(c.id);
     try { await playNow(c, how); } finally { starting.delete(c.id); }
@@ -580,16 +598,19 @@
     if (!memory && !blob) { status('The file for “' + c.name + '” isn’t in this browser any more. Add the cue again.', 'warn'); return; }
     stopCue(c.id);
     if (tones.size) { for (const k of [...tones.keys()]) stopTone(k); renderLevels(); }   // (no 1 kHz under a cue: the owner, 13 Nov 2026)
-    if (c.media === 'video') for (const [id, q] of playing) if (q.video) stopCue(id);   // one video on the output at a time
+    const dissolve = c.media === 'video' && how && how.key && dissolveOn() && !flowOn() && [...playing.values()].some(q => q.video);
+    const el = c.media !== 'video' ? null : dissolve ? vids.find(v => v !== front) : front;
+    if (el) for (const [id, q] of playing) if (q.video) { if (dissolve && q.el !== el) q.voice.fade(DISSOLVE_MS); else stopCue(id); }   // one video on the output at a time (dissolving: once it's faded; one still fading behind: cut)
+    if (el && !dissolve) for (const v of vids) v.classList.remove('vtop', 'vfade', 'vin');
     const off = how && how.offset > 0 ? how.offset : 0, xin = how && how.fadeIn > 0 ? how.fadeIn : 0;
-    const p = { video: c.media === 'video', run: !!(how && how.run), item: how && how.item, c, out, endsAt: null };
+    const p = { el, video: c.media === 'video', run: !!(how && how.run), item: how && how.item, c, out, endsAt: null };
     const onEnd = () => { if (playing.get(c.id) === p) stopCue(c.id); };
-    p.voice = memory ? bufferVoice(c, memory, onEnd, out, off, xin) : elementVoice(c, p.video ? vid : new Audio(), URL.createObjectURL(blob), onEnd, out, off, xin);
+    p.voice = memory ? bufferVoice(c, memory, onEnd, out, off, xin) : elementVoice(c, el || new Audio(), URL.createObjectURL(blob), onEnd, out, off, xin);
     playing.set(c.id, p);
     if (p.video) $('stage').querySelector('.idle').hidden = true;
     render();
     let ok = false;
-    try { ok = await p.voice.play(); if (ok && lenOf(c) && !c.repeat) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
+    try { ok = await p.voice.play(); if (ok && dissolve && playing.get(c.id) === p) dissolveTo(el); if (ok && lenOf(c) && !c.repeat) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
     catch (err) { if (playing.get(c.id) === p) status('The browser didn’t let “' + c.name + '” play: click anywhere on ' + (p.video && place === 'external' ? 'the floating window' : 'this page') + ' once.', 'warn'); }
     if (!ok && playing.get(c.id) === p) stopCue(c.id);   // (not when another cue took over meanwhile: no false alarm)
   }
@@ -609,7 +630,7 @@
     if (!p) return;
     playing.delete(id);
     p.voice.stop(); p.voice.release();
-    if (p.video) $('stage').querySelector('.idle').hidden = false;
+    if (p.video && ![...playing.values()].some(q => q.video)) $('stage').querySelector('.idle').hidden = false;   // (dissolving: the next one's on)
     render();
   }
   function stopAll() {
@@ -705,7 +726,8 @@
   // here. The window outlives a reload of this page (blacked out): the button finds it again by name.
   const stageEl = $('stage'), EXT = 'playout_external', ME = Math.random().toString(36).slice(2);
   const EXT_CSS = 'html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }' +
-    ' #xstage { position: fixed; inset: 0; } #xstage video { width: 100%; height: 100%; object-fit: contain; }' +
+    ' #xstage { position: fixed; inset: 0; } #xstage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }' +
+    ' video.vtop { z-index: 1; } video.vfade { opacity: 0; } video.vfade.vin { opacity: 1; transition: opacity ' + DISSOLVE_MS + 'ms linear; }' +
     ' #xhint { position: fixed; left: 0; right: 0; bottom: 12px; margin: 0; text-align: center; font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: #777; }' +
     ' html:fullscreen #xhint { display: none; } html:fullscreen { cursor: none; }';
   let ext = null, place = 'here';
@@ -726,7 +748,7 @@
     const host = where === 'external' ? extHost() : stageEl;
     if (!host) return;
     place = where;
-    if (vid.parentNode !== host) {
+    for (const vid of vids) if (vid.parentNode !== host) {   // (both: the one fading in stays over the other)
       const was = vid.getAttribute('src') && !vid.paused, t = vid.currentTime, t0 = performance.now();
       if (was) vid.pause();
       host.appendChild(vid);
@@ -1580,7 +1602,7 @@
     anyPlaying: () => !!(playing.size || tones.size || local),
     localItem: () => local && local.item,
     localText,
-    start: (id, onRelease) => { if (!following()) runLocal(id, onRelease ? { keep: true } : undefined); },   // (onRelease: Crossfade on release fades the rest)
+    start: (id, onRelease) => { if (!following()) runLocal(id, { keep: !!onRelease, key: true }); },   // (onRelease: Crossfade on release fades the rest)
     fadeItem(id, ms) { endFlow(id); if (local && local.item === id) endLocal(); const ids = playingOf(id); for (const x of ids) playing.get(x).voice.fade(ms); return ids; },
     fadeAll(ms) { endLocal(); const ids = [...playing.keys()]; fadeAll(ms); return ids; },
     stopIds: ids => { ids.forEach(id => { const q = playing.get(id); if (q && q.run) endFlow(q.item); }); ids.forEach(stopCue); },
@@ -1588,7 +1610,7 @@
     // The extra keys: files dropped on a key (cues[BOARD]); they play by hand, Follow or not
     board: () => cues[BOARD] || [],
     isPlaying: id => playing.has(id),
-    playCue: id => { const c = Object.values(cues).flat().find(x => x.id === id); if (c) play(c); },   // (an extra key's, or an item's cue 1: as its ▶)
+    playCue: id => { const c = Object.values(cues).flat().find(x => x.id === id); if (c) play(c, { key: true }); },   // (an extra key's, or an item's cue 1: as its ▶)
     cueLocked: id => !!(local && local.item === id && !cueControl()),   // (as its cues' ▶ ■: the item run has them)
     playingAll: () => [...playing.keys()],             // (crossfade on release: what else is playing)
     markable: () => { let id = null; for (const [k, p] of playing) if (!p.run) id = k; return id; },   // (the newest cue playing on its own: the XL's Mark keys)
@@ -1608,7 +1630,8 @@
       cues: Object.fromEntries([...document.querySelectorAll('.cclock[data-clock]')].map(e => [e.dataset.clock, e.textContent])) }),
     gain: id => { const p = playing.get(id); return p ? p.voice.gain() : null; }, levels: () => levels, target: k => targetOf(k), tones: () => [...tones.keys()],
     levelBox: () => ({ shown: !$('levelbox').hidden, cls: $('levelbox').className, text: $('levelbox').textContent }),
-    video: () => ({ where: vid.ownerDocument === document ? 'here' : 'external', paused: vid.paused, t: vid.currentTime, src: !!vid.getAttribute('src') }) };
+    dissolving: () => vids.some(v => v.classList.contains('vfade')), front: () => front.id,
+    video: () => ({ where: vid.ownerDocument === document ? 'here' : 'external', paused: front.paused, t: front.currentTime, src: !!front.getAttribute('src') }) };
 
   // ─── Demo (?demo, or /p?demo on the hosted site; the owner, 12 Nov 2026: to show the idea without a
   // timer) ─────────────────────────────────────────────────────────────────────────────────────────────
