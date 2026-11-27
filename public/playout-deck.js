@@ -207,6 +207,9 @@ var PlayoutDeck = (function () {
     }
 
     // ─── Faces (deck-face.js), the same on a deck and on the page ───
+    // Video thumbnails (the owner, 27 Nov 2026; on with the switch): a key that plays a video shows its picture (the
+    // item's first video cue's; cue 1 mode and an extra key: its own), its colour then a frame round it
+    const pic = (f, c) => { const k = c && api.thumbOf ? api.thumbOf(c) : null; if (k) f.thumb = k; return f; };
     function itemFace(id, items, cue1) {
       const it = items.get(id);
       if (!it) return { bg: '#000', fg: '#000', press: false, slot: true, a: 'empty' };   // nothing (or an item not on the sheet)
@@ -219,8 +222,8 @@ var PlayoutDeck = (function () {
       else if (playing) bg = COLOURS.play;
       else if (follow && api.nowId() === id) bg = COLOURS.now;
       else if (follow && api.isDone(id)) bg = COLOURS.done;
-      return { bg, fg: n ? '#fff' : '#777', rs: { cap: api.startText(it), body: api.title(it) || '(no name)', foot: n ? (it.d ? mmss(it.d) : '') : 'no cues' },
-        press: here || playing > 0 || (!follow && n > 0), slot: true, a: 'empty' };   // (a: never drawn "off" on the page: its colour says it)
+      return pic({ bg, fg: n ? '#fff' : '#777', rs: { cap: api.startText(it), body: api.title(it) || '(no name)', foot: n ? (it.d ? mmss(it.d) : '') : 'no cues' },
+        press: here || playing > 0 || (!follow && n > 0), slot: true, a: 'empty' }, api.cuesOf(id).find(c => c.media === 'video'));   // (a: never drawn "off" on the page: its colour says it)
     }
     // An item key in cue 1 mode (the XL): its start and name as ever, its first cue's length at the bottom; teal
     // while it isn't playing (the live item still blue with Follow on), green playing, orange fading
@@ -230,8 +233,8 @@ var PlayoutDeck = (function () {
       if (c && fading(id, on)) bg = COLOURS.fade;
       else if (on) bg = COLOURS.play;
       else if (api.following() && api.nowId() === id) bg = COLOURS.now;
-      return { bg, fg: locked ? '#8aa' : '#fff', rs: { cap: api.startText(it), body: api.title(it) || '(no name)', foot: c ? (len ? mmss(Math.max(1, len)) : '') + (api.cuesOf(id).length > 1 ? ' · cue 1' : '') : 'no cues' },
-        press: !!c && !locked, slot: true, a: 'empty' };
+      return pic({ bg, fg: locked ? '#8aa' : '#fff', rs: { cap: api.startText(it), body: api.title(it) || '(no name)', foot: c ? (len ? mmss(Math.max(1, len)) : '') + (api.cuesOf(id).length > 1 ? ' · cue 1' : '') : 'no cues' },
+        press: !!c && !locked, slot: true, a: 'empty' }, c);
     }
     // An extra key: what it is (or what it's doing) on top, its length at the bottom, where an item's is
     function extraFace(id, c) {
@@ -239,7 +242,7 @@ var PlayoutDeck = (function () {
       let bg = COLOURS.extra, cap = c.media === 'video' ? 'video' : 'extra';
       if (fading(id, on)) { bg = COLOURS.fade; cap = 'fading'; }
       else if (on) { bg = COLOURS.play; cap = 'playing'; }
-      return { bg, fg: '#fff', rs: { cap, body: c.name || '(no name)', foot: len ? mmss(Math.max(1, len)) : '' }, press: true, slot: true, a: 'empty' };
+      return pic({ bg, fg: '#fff', rs: { cap, body: c.name || '(no name)', foot: len ? mmss(Math.max(1, len)) : '' }, press: true, slot: true, a: 'empty' }, c);
     }
     // ─── The clip editor's keys (the owner, 14 Nov 2026: clips cut from the deck while looking at the screen) ───
     // While StingClip's editor is open on this page (✂ on a cue), every board shows its keys instead of the items:
