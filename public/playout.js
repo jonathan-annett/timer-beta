@@ -1594,7 +1594,7 @@
   // switch on, a key whose item (or extra key) plays a video shows its picture (playout-deck.js: face.thumb). Kept
   // whether the switch is on or not, so turning it on is instant. Phones show the keys without them.
   // (var: saveCues() runs this before these lines have, at startup)
-  var THUMBS = KEY + 'thumbs', THUMB = 192, thumbs = new Map(), thumbWant = new Set(), thumbBusy = false, thumbPruned = false;
+  var THUMBS = KEY + 'thumbs', BARE = KEY + 'thumbs_bare', THUMB = 192, thumbs = new Map(), thumbWant = new Set(), thumbBusy = false, thumbPruned = false;
   const thumbsOn = () => store.get(THUMBS) === '1';
   const thumbAt = c => { const r = StingClip.region(c) || {}, len = lenOf(c) || c.duration || 2; return Math.round(((r.start || 0) + Math.min(1, len / 2)) * 10) / 10; };
   function thumbOf(c) {                                // its picture's DeckFace.images key, if it's on and ready
@@ -1666,6 +1666,9 @@
   }
   $('deckthumbs').checked = thumbsOn();
   $('deckthumbs').addEventListener('change', e => { e.target.blur(); if (e.target.checked) store.set(THUMBS, '1'); else store.del(THUMBS); if (deckBoard) deckBoard.changed(); });
+  // Pictures only (the owner, 27 Nov 2026): a video key's picture without its name and time over it
+  $('deckthumbsbare').checked = store.get(BARE) === '1';
+  $('deckthumbsbare').addEventListener('change', e => { e.target.blur(); if (e.target.checked) store.set(BARE, '1'); else store.del(BARE); if (deckBoard) deckBoard.changed(); });
 
   // ─── Stream Deck: a soundboard of the items (playout-deck.js; the owner's design, 12 Nov 2026) ───
   // A key per item with cues: with Follow off it starts the item (as ▶ Start item); on an item that's
@@ -1676,6 +1679,7 @@
     items: () => show.items.filter(it => !it.e),
     cuesOf: id => cues[id] || [],
     thumbOf,                                           // (a video cue's picture: DeckFace.images key, or null)
+    thumbBare: () => store.get(BARE) === '1',          // (Pictures only: no text over it)
     title: titleOf,
     startText: it => { const s = startOf(it); return s ? s.t : ''; },
     following,

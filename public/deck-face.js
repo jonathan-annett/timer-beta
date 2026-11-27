@@ -14,7 +14,8 @@
  *     label: 'Line 1\nLine 2'    ordinary key label
  *     bar:   colour   thin state bar along the bottom (optional)
  *     thumb: key      a picture in DeckFace.images (an ImageBitmap, decoded ahead: painting never waits) filling the
- *                     key, darkened under the text, bg as a frame round it; not there (a phone): bg as ever }
+ *                     key, darkened under the text, bg as a frame round it; not there (a phone): bg as ever
+ *     bare:  true     with a thumb: the picture alone, no text (Pictures only), still framed }
  * Sizes scale with the key, so a 96 px deck key and a 300 px phone key look alike.
  * MIT Licensed
  */
@@ -58,9 +59,10 @@
     const img = f.thumb && images.get(f.thumb);
     if (img) {                                         // (the owner, 27 Nov 2026: video thumbnails on the keys)
       ctx.drawImage(img, 0, 0, size, size);
-      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, size, size);   // (the text readable over any picture)
+      if (!f.bare) { ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, size, size); }   // (the text readable over any picture)
       const w = Math.max(3, Math.round(size * 0.06));
       ctx.strokeStyle = f.bg || '#1a1a2e'; ctx.lineWidth = w; ctx.strokeRect(w / 2, w / 2, size - w, size - w);   // what it's doing
+      if (f.bare) return;                              // Pictures only (the owner, 27 Nov 2026): no name or time over it
       ctx.shadowColor = '#000'; ctx.shadowBlur = Math.max(2, size * 0.04);
     } else {
       ctx.fillStyle = f.bg || '#1a1a2e';
