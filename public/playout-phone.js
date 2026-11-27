@@ -7,7 +7,8 @@
  * number shown here, typed on the playout computer; a token after that, playout_phone_token_<room>), then
  * draws the keys it's sent ({t:'deck', model, cols, rows, full, k: {index: face}}, deck-face.js faces via
  * virtual-deck.js) and sends key down and up ({t:'kd'|'ku', i}: a tap stops a playing item, a hold fades
- * it) and its size ({t:'model'}, playout_phone_model). Revoked or refused: it forgets the link.
+ * it) and its size ({t:'model'}, playout_phone_model). Video keys' pictures come as {t:'pic', key, data} (a small
+ * JPEG, before the keys that show it: DeckFace.images). Revoked or refused: it forgets the link.
  * MIT Licensed
  */
 (function () {
@@ -168,7 +169,16 @@
       peer.send({ t: 'hello', token: store.get(tokenKey) || undefined, model, editor });
     } else if (m.t === 'pin-rejected') gone('The playout computer didn’t let this phone in. Scan its code again to try again.');
     else if (m.t === 'revoked') gone('The playout computer took these keys away. Scan its code again to use them.');
-    else if (m.t === 'deck' && m.k && typeof m.k === 'object') {
+    else if (m.t === 'pic' && typeof m.key === 'string' && m.key.length <= 80 && typeof m.data === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.data) && m.data.length < 16000) {
+      // A video key's picture (the owner, 27 Nov 2026): kept by its key, and the keys showing it drawn again
+      const img = new Image(), key = m.key;
+      img.onload = () => {
+        if (DeckFace.images.size > 200) DeckFace.images.delete(DeckFace.images.keys().next().value);   // (the oldest: a long show's)
+        DeckFace.images.set(key, img);
+        vd.faces.forEach((f, i) => { if (f && f.thumb === key) vd.draw(i); });
+      };
+      img.src = m.data;
+    } else if (m.t === 'deck' && m.k && typeof m.k === 'object') {
       if (!ok) { ok = true; cover(null); keepAwake(); }
       if (VirtualDeck.shape(m.model) && m.model !== vd.model && !editor) setModel(m.model);   // (Clip editor keys: its own fitted size)
       for (const [i, f] of Object.entries(m.k)) vd.setFace(Number(i), f);
@@ -178,5 +188,5 @@
   RemotePeer.retryOnNetworkChange(() => { if (peer && peer.mode === 'server') peer.send({ t: 'relink' }); });
   connect();
 
-  window.__pphone = { faces: () => vd.faces.map(f => (f && f.rs ? f.rs.body + (f.rs.cap ? ' | ' + f.rs.cap : '') : '')), bgs: () => vd.faces.map(f => f && f.bg), ok: () => ok, model: () => vd.model, editor: () => editor };
+  window.__pphone = { faces: () => vd.faces.map(f => (f && f.rs ? f.rs.body + (f.rs.cap ? ' | ' + f.rs.cap : '') : '')), bgs: () => vd.faces.map(f => f && f.bg), face: i => vd.faces[i], ok: () => ok, model: () => vd.model, editor: () => editor };
 })();
