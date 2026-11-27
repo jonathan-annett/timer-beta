@@ -142,7 +142,7 @@
     $('paired').hidden = false;
     $('room').textContent = link.r;
     if (link.t) store.set(tokenKey(link.r), link.t);
-    cues = loadCues();
+    cues = loadCues(); thumbsSync();
     render();
     connect();
   }
@@ -814,7 +814,7 @@
   const lenOf = c => StingClip.length(c, c.duration) || 0;   // as it plays (its part, a loop), s
   const noExt = n => String(n || '').replace(/\.[A-Za-z0-9]{1,5}$/, '') || String(n || '');
   const findCue = id => { for (const [item, list] of Object.entries(cues)) { const c = list.find(x => x.id === id); if (c) return { item, c }; } return null; };
-  function saveCues() { store.set(CUES, JSON.stringify(cues)); prepare(); }
+  function saveCues() { store.set(CUES, JSON.stringify(cues)); prepare(); thumbsSync(); }
   function probeDuration(blob) {                       // the whole file's length (s), or null
     return new Promise(res => {
       const el = document.createElement(/^video\//.test(blob.type) ? 'video' : 'audio'), url = URL.createObjectURL(blob);
@@ -1586,6 +1586,87 @@
     location.reload();
   });
 
+  // ─── Video thumbnails on the keys (the owner, 27 Nov 2026: a switch in the Stream Deck box, videos only) ───
+  // Each video cue gets a picture: a frame 1 s into its ✂ part (half way into a shorter one), the middle of it cut
+  // square at THUMB px, kept in videoStore as 'pothumb:<cue id>' (a File named after the second it was taken at, so a
+  // new ✂ start takes another). Made as a video comes in, and on load for any without one, one at a time; decoded
+  // ahead into DeckFace.images, so a key paints it at once, hidden page or not (nothing waits for a frame). With the
+  // switch on, a key whose item (or extra key) plays a video shows its picture (playout-deck.js: face.thumb). Kept
+  // whether the switch is on or not, so turning it on is instant. Phones show the keys without them.
+  // (var: saveCues() runs this before these lines have, at startup)
+  var THUMBS = KEY + 'thumbs', THUMB = 192, thumbs = new Map(), thumbWant = new Set(), thumbBusy = false, thumbPruned = false;
+  const thumbsOn = () => store.get(THUMBS) === '1';
+  const thumbAt = c => { const r = StingClip.region(c) || {}, len = lenOf(c) || c.duration || 2; return Math.round(((r.start || 0) + Math.min(1, len / 2)) * 10) / 10; };
+  function thumbOf(c) {                                // its picture's DeckFace.images key, if it's on and ready
+    const t = c && c.media === 'video' && thumbsOn() && thumbs.get(c.id);
+    return t && t.at === thumbAt(c) ? t.key : null;
+  }
+  function grabFrame(blob, at) {                       // a JPEG of the frame at `at` s, the middle of it square; null: couldn't
+    return new Promise(res => {
+      const v = document.createElement('video'), url = URL.createObjectURL(blob);
+      let done = false;
+      const end = b => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(b); };
+      const t = setTimeout(() => end(null), 20000);
+      v.muted = true; v.preload = 'auto';
+      v.onloadedmetadata = () => { v.currentTime = Math.max(0, Math.min(at, (v.duration || at) - 0.1)); };
+      v.onseeked = () => {
+        try {
+          const cv = document.createElement('canvas'), w = v.videoWidth, h = v.videoHeight, sq = Math.min(w, h);
+          if (!sq) return end(null);
+          cv.width = cv.height = THUMB;
+          cv.getContext('2d').drawImage(v, (w - sq) / 2, (h - sq) / 2, sq, sq, 0, 0, THUMB, THUMB);
+          cv.toBlob(b => end(b), 'image/jpeg', 0.8);
+        } catch (_) { end(null); }
+      };
+      v.onerror = () => end(null);
+      v.src = url;
+    });
+  }
+  async function thumbMake(c) {
+    const at = thumbAt(c), name = 'pothumb:' + c.id;
+    let jpg = await window.videoStore.get(name).catch(() => null);
+    if (!jpg || jpg.name !== String(at)) {             // (none yet, or of another ✂ start)
+      const file = await fileOf(c);
+      const b = file && await grabFrame(file, at);
+      if (!b) return false;
+      jpg = new File([b], String(at), { type: 'image/jpeg' });
+      await window.videoStore.put(name, jpg).catch(() => {});
+    }
+    const bmp = await createImageBitmap(jpg).catch(() => null);
+    if (!bmp) return false;
+    const was = thumbs.get(c.id);
+    if (was) DeckFace.images.delete(was.key);
+    const key = c.id + '@' + at;
+    DeckFace.images.set(key, bmp); thumbs.set(c.id, { at, key });
+    if (deckBoard && thumbsOn()) deckBoard.changed();
+    return true;
+  }
+  function thumbsSync() {                              // the video cues' pictures made (or found), the gone ones' dropped
+    if (!thumbs || !window.DeckFace || !window.videoStore) return;
+    const vcs = Object.values(cues).flat().filter(c => c.media === 'video'), ids = new Set(vcs.map(c => c.id));
+    for (const c of vcs) { const t = thumbs.get(c.id); if (!t || t.at !== thumbAt(c)) thumbWant.add(c.id); }
+    for (const [id, t] of thumbs) if (!ids.has(id)) { DeckFace.images.delete(t.key); thumbs.delete(id); window.videoStore.remove('pothumb:' + id).catch(() => {}); }
+    if (!thumbPruned) {                                // (once: pictures of cues removed before this page knew of them)
+      thumbPruned = true;
+      window.videoStore.keys().then(ks => { for (const k of ks) if (/^pothumb:/.test(k) && !ids.has(k.slice(8)) && !findCue(k.slice(8))) window.videoStore.remove(k).catch(() => {}); }).catch(() => {});
+    }
+    thumbPump();
+  }
+  async function thumbPump() {
+    if (thumbBusy) return;
+    thumbBusy = true;
+    try {
+      while (thumbWant.size) {
+        const id = thumbWant.values().next().value;
+        thumbWant.delete(id);
+        const f = findCue(id);
+        if (f && f.c.media === 'video') await thumbMake(f.c).catch(err => console.warn('Playout: no picture for “' + f.c.name + '”', err));
+      }
+    } finally { thumbBusy = false; }
+  }
+  $('deckthumbs').checked = thumbsOn();
+  $('deckthumbs').addEventListener('change', e => { e.target.blur(); if (e.target.checked) store.set(THUMBS, '1'); else store.del(THUMBS); if (deckBoard) deckBoard.changed(); });
+
   // ─── Stream Deck: a soundboard of the items (playout-deck.js; the owner's design, 12 Nov 2026) ───
   // A key per item with cues: with Follow off it starts the item (as ▶ Start item); on an item that's
   // playing, down starts a fade and up stops it (a tap stops, a hold fades). The last key: everything.
@@ -1594,6 +1675,7 @@
     store, prefix: KEY, soundboard: SOUNDBOARD,
     items: () => show.items.filter(it => !it.e),
     cuesOf: id => cues[id] || [],
+    thumbOf,                                           // (a video cue's picture: DeckFace.images key, or null)
     title: titleOf,
     startText: it => { const s = startOf(it); return s ? s.t : ''; },
     following,
@@ -1669,7 +1751,7 @@
     $('follow').checked = false; $('follow').disabled = true;
     $('follow-note').textContent = 'Demo: there’s no timer, so cues play when you start them: ▶ Start item, or ▶ on a cue.';
     showMode();
-    cues = loadCues();
+    cues = loadCues(); thumbsSync();
     onShow(demoSheet());
     $('demonames').addEventListener('click', e => { e.currentTarget.blur(); onShow(demoSheet(true)); });
     $('demoleave').addEventListener('click', () => { stopAll(); location.href = location.pathname; });
@@ -1908,7 +1990,7 @@
     $('paired').hidden = false; $('sbbar').hidden = false; $('pairline').hidden = true;
     $('follow').checked = false; $('follow').closest('label').hidden = true; $('follow-note').hidden = true;
     showMode();
-    cues = loadCues();
+    cues = loadCues(); thumbsSync();
     sheet = loadSheet();
     onShow(sheetShow());
     checkMedia(false);

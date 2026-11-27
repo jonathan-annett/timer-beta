@@ -12,7 +12,9 @@
  *     rows:  [{text, scale, alpha, color}, …]  stacked lines, each fitted to the key (Start + time,
  *            Pause + time: countdown / Pause / pauses); scale = font height as a fraction of the key
  *     label: 'Line 1\nLine 2'    ordinary key label
- *     bar:   colour   thin state bar along the bottom (optional) }
+ *     bar:   colour   thin state bar along the bottom (optional)
+ *     thumb: key      a picture in DeckFace.images (an ImageBitmap, decoded ahead: painting never waits) filling the
+ *                     key, darkened under the text, bg as a frame round it; not there (a phone): bg as ever }
  * Sizes scale with the key, so a 96 px deck key and a 300 px phone key look alike.
  * MIT Licensed
  */
@@ -51,10 +53,20 @@
     return lines;
   }
 
+  const images = new Map();                          // thumb key → ImageBitmap | canvas (playout's video pictures)
   function paint(ctx, f, size) {
-    ctx.fillStyle = f.bg || '#1a1a2e';
-    ctx.fillRect(0, 0, size, size);
-    if (f.base) { ctx.fillStyle = f.base; ctx.fillRect(0, 0, size, size); }
+    const img = f.thumb && images.get(f.thumb);
+    if (img) {                                         // (the owner, 27 Nov 2026: video thumbnails on the keys)
+      ctx.drawImage(img, 0, 0, size, size);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(0, 0, size, size);   // (the text readable over any picture)
+      const w = Math.max(3, Math.round(size * 0.06));
+      ctx.strokeStyle = f.bg || '#1a1a2e'; ctx.lineWidth = w; ctx.strokeRect(w / 2, w / 2, size - w, size - w);   // what it's doing
+      ctx.shadowColor = '#000'; ctx.shadowBlur = Math.max(2, size * 0.04);
+    } else {
+      ctx.fillStyle = f.bg || '#1a1a2e';
+      ctx.fillRect(0, 0, size, size);
+      if (f.base) { ctx.fillStyle = f.base; ctx.fillRect(0, 0, size, size); }
+    }
     ctx.fillStyle = f.fg || '#fff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -116,6 +128,7 @@
       lines.forEach((line, i) => ctx.fillText(line, size / 2, startY + i * lineH));
     }
 
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
     if (f.bar) {
       const h = Math.max(4, Math.round(size / 24));
       ctx.fillStyle = f.bar;
@@ -123,5 +136,5 @@
     }
   }
 
-  root.DeckFace = { paint, fitFont, wrapLines };
+  root.DeckFace = { paint, fitFont, wrapLines, images };
 })(typeof window !== 'undefined' ? window : globalThis);
