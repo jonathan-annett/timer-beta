@@ -73,6 +73,12 @@ var PlayoutDeck = (function () {
     const cueMode = model => model === 'xl' && api.store.get(XLMODE) === 'cue';   // (the XL's item keys play their cue 1)
     const XFADE = 'playout_deck_xfade', XFADE_S = 'playout_deck_xfade_s';
     const xfadeOn = () => api.store.get(XFADE) === '1';
+    // Same page on same-size decks (the owner, 27 Nov 2026: the full-screen XL on the computer lines up with the real XL
+    // and a phone's): ◀ ▶ on one turns every board of its size (not a phone kept for the clip editor); one that joins
+    // starts on their page
+    const SYNC = 'playout_deck_syncpages', syncOn = () => api.store.get(SYNC) === '1';
+    function syncFrom(b) { if (syncOn() && !b.edOnly) for (const o of boards) if (o !== b && !o.edOnly && o.model() === b.model()) o.page = b.page; }
+    function pageLike(b) { if (syncOn()) for (const o of boards) if (o !== b && !o.edOnly && o.model() === b.model()) return o.page; return 0; }
     const xfadeSecs = () => { const v = parseFloat(api.store.get(XFADE_S)); return v >= 0.2 && v <= 20 ? v : 5; };
     const fadeSecs = () => { const v = parseFloat(api.store.get(FADE)); return v >= 0.2 && v <= 10 ? v : 5; };   // (5 s: the owner, 13 Nov 2026, once fades were even in dB; 2 before)
 
@@ -142,6 +148,7 @@ var PlayoutDeck = (function () {
       if (down) {
         if (k.kind === 'prev') b.page = Math.max(0, Math.min(b.page, g.pages - 1) - 1);
         else if (k.kind === 'next') b.page = g.wrap ? (Math.min(b.page, g.pages - 1) + 1) % g.pages : Math.min(g.pages - 1, b.page + 1);
+        if (k.kind === 'prev' || k.kind === 'next') syncFrom(b);
         else if (k.kind === 'all') b.presses.set(i, { all: true, ids: api.fadeAll(fadeSecs() * 1000) });
         else if (k.kind === 'give') { if (b.deck && timerFree() && performance.now() - b.at > HANDOVER_MS) { giveBack(b.deck.id); return; } }
         else if (k.kind === 'mode') { if (cueMode(model)) api.store.del(XLMODE); else api.store.set(XLMODE, 'cue'); }
@@ -245,7 +252,7 @@ var PlayoutDeck = (function () {
       catch (_) { busyNote.add(id); renderDecks(); return; }
       busyNote.delete(id);
       b = { deck: d, page: 0, presses: new Map(), sent: [], model: () => d.model, at: performance.now() };
-      decks.set(id, b); boards.add(b);
+      b.page = pageLike(b); decks.set(id, b); boards.add(b);
       d.brightness(parseInt(api.store.get('streamdeck_brightness'), 10) || 100);   // (the timer's backlight setting on this computer)
       if (!api.store.get(MODEL)) setScreenModel(d.model);
       changed(); renderDecks();
@@ -376,7 +383,7 @@ var PlayoutDeck = (function () {
     let drag = null;                                   // arranging: {from: slot, el}
     function setScreenModel(m) {
       if (!modelOf(m)) return;
-      screenModel = m; api.store.set(MODEL, m);
+      screenModel = m; api.store.set(MODEL, m); screen.page = pageLike(screen);   // (synced: the page its size's decks show)
       if ($('deckmodel')) { customOption(m); $('deckmodel').value = m; }
       views = []; renderScreen();
     }
@@ -608,7 +615,7 @@ var PlayoutDeck = (function () {
     function letIn(p, tok) {
       p.ok = true; p.token = tok.t; p.name = tok.name || p.name; p.pin = null;
       p.b = { page: 0, presses: new Map(), model: () => p.model };
-      boards.add(p.b); p.sent = []; p.pics = new Set();
+      p.b.page = pageLike(p.b); boards.add(p.b); p.sent = []; p.pics = new Set();
       changed(); renderPhones();
     }
     function sendFaces(p) {                            // the faces that changed, 8 a message (the server's 16 KB limit)
@@ -737,6 +744,10 @@ var PlayoutDeck = (function () {
     });
     if ($('deckxfade')) {                              // Crossfade on release, and over how long
       $('deckxfade').checked = xfadeOn(); $('deckxfades').value = xfadeSecs();
+      if ($('decksync')) {
+        $('decksync').checked = syncOn();
+        $('decksync').addEventListener('change', e => { e.target.blur(); if (e.target.checked) { api.store.set(SYNC, '1'); syncFrom(screen); changed(); } else api.store.del(SYNC); });
+      }
       $('deckxfade').addEventListener('change', e => { e.target.blur(); if (e.target.checked) api.store.set(XFADE, '1'); else api.store.del(XFADE); });
       $('deckxfades').addEventListener('change', e => {
         const v = parseFloat(e.target.value);
