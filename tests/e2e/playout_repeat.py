@@ -79,6 +79,22 @@ with sync_playwright() as p:
     po.click("#stopall"); po.wait_for_timeout(300)
     check("Stop all stops it too", now() == [], now())
 
+    # Minimal run sheet view (its cues hidden): 🔂 on the item's line, for all of its cues (the owner, 27 Nov 2026)
+    items = po.evaluate("window.__playout.show().items.map(x => x.id)")
+    irep = lambda i: '#items li[data-id="%s"] button[data-act=itemrepeat]' % items[i]
+    check("the item's 🔂 isn't shown with its cues in view", not po.is_visible(irep(1)))
+    po.click("#sb-minimal"); po.wait_for_timeout(200)
+    check("Minimal view: the cues hidden, 🔂 on each item, lit as its cue is", not po.is_visible(row(once)) and po.is_visible(irep(1))
+          and po.get_attribute(irep(0), "aria-pressed") == "true" and po.get_attribute(irep(1), "aria-pressed") == "false", [po.get_attribute(irep(0), "aria-pressed"), po.get_attribute(irep(1), "aria-pressed")])
+    po.click(irep(1)); po.wait_for_timeout(200)
+    check("… clicked: its cue repeats (kept), lit", saved(once) == [True] and po.get_attribute(irep(1), "aria-pressed") == "true", saved(once))
+    po.click('#items li[data-id="%s"] button[data-act=run]' % items[1]); po.wait_for_timeout(2600)
+    check("… and ▶ Start item plays it round and round", now() == [once], now())
+    po.click("#stopall"); po.wait_for_timeout(300)
+    po.click(irep(1)); po.wait_for_timeout(200)
+    check("… clicked again: plays once", saved(once) == [None] and po.get_attribute(irep(1), "aria-pressed") == "false", saved(once))
+    po.click("#sb-minimal"); po.wait_for_timeout(200)
+
     po.screenshot(path=os.path.join(OUTDIR, "playout_repeat.png"))
     b.close()
 print("errors:", errs)
