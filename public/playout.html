@@ -20,6 +20,9 @@
     button.chip[aria-pressed=true] { background: #0b3d5c; border-color: #4aa8ff; color: #fff; }
     button.chip.held { cursor: default; }                /* lit by Playlist flow: not a switch then */
     body.minimal #items .cues, body.minimal #boardlist .cues { display: none; }   /* Minimal run sheet view: the items, not their cues */
+    #items .irep { display: none; }                      /* 🔂 on an item: only in Minimal view, where its cues' own are hidden */
+    body.minimal #items .irep { display: inline-block; }
+    button.chip[aria-pressed=mixed] { border-color: #4aa8ff; }   /* some of its cues */
     button:disabled { opacity: .4; cursor: default; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
     #demobar { border-color: var(--warn); font-size: 14px; }   /* the demo (?demo): no timer */
@@ -362,6 +365,6 @@
   <script src="virtual-deck.js?v=f112dd1e"></script>
   <script src="deck-hid.js?v=90c43672"></script>
   <script src="playout-deck.js?v=741c006a"></script>
-  <script src="playout.js?v=97d31874"></script>
+  <script src="playout.js?v=967467e6"></script>
 </body>
 </html>

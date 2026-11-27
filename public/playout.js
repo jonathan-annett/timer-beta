@@ -595,7 +595,8 @@
   }
   // 🔂 Repeat (the owner, 27 Nov 2026: a video loop played from the soundboard loops): a cue played over and over
   // until it's stopped (■, Stop all, Fade out, Esc), its ✂ part as cut (its fades only where it starts and stops).
-  // Switched while it plays: from now on (off: this pass plays to its end). No countdown while it repeats.
+  // Switched while it plays: from now on (off: this pass plays to its end). No countdown while it repeats. In Minimal
+  // run sheet view (its cues hidden: the owner, 27 Nov 2026) 🔂 is on the item's line, for all of its cues.
   function setRepeat(c, on) {
     if (on) c.repeat = true; else delete c.repeat;
     saveCues();
@@ -1305,10 +1306,12 @@
       const runBtn = !manual || it.e || !list.length ? ''
         : active.has(it.id) ? `<button class="small runon${flash ? ' superseded' : ''}${hold && hold.item === it.id ? ' fading' : ''}" data-act="endrun" title="${flash ? 'Still playing after another item started: stop it here, or let it play to its end' : here ? 'Stop this item’s cues, and the rest of them won’t play (hold: they fade, and stop where you let go)' : 'Stop this item’s cues still playing (hold: they fade, and stop where you let go)'}">■ Stop item</button>`
         : `<button class="small" data-act="run" title="Its cues as if it started now: start cues at once, the others timed from now${it.d ? ' (its length: ' + mmss(it.d) + ')' : ''}">▶ Start item</button>`;
+      const reps = list.filter(c => c.repeat).length;   // 🔂 on the item: Minimal run sheet view only (its cues are hidden there)
+      const repBtn = !list.length ? '' : `<button class="small chip rep irep" data-act="itemrepeat" aria-pressed="${reps === list.length ? 'true' : reps ? 'mixed' : 'false'}" title="${reps === list.length ? 'Repeats until stopped. Click: plays once' : reps ? 'Some of its cues repeat. Click: all of them' : 'Repeat: over and over until stopped (a video loop)'}">🔂</button>`;
       return `<li data-id="${esc(it.id)}" class="${i === curIdx ? 'now' : curIdx >= 0 && i < curIdx ? 'done' : ''}${here ? ' here' : ''}">` +
         `<div class="ihead">${(st => (st ? `<span class="istart${st.late ? ' late' : ''}" title="${it.a != null ? 'Started' : st.late ? 'Expected to start (planned ' + (it.s != null ? clockOf(it.s) : 'no time') + ')' : 'Planned to start'}">${st.t}</span>` : ''))(startOf(it))}${nameHtml(it)}${i === curIdx ? '<span class="itag">now</span>' : ''}${here ? '<span class="itag ilocal"></span>' : ''}` +
         `<span class="iclock" title="When its audio ends (from its start; counting down while it runs)"></span><span class="idur">${it.e ? 'finish' : it.d ? mmss(it.d) : ''}</span>` +
-        `<button class="small" data-act="name" title="${SOUNDBOARD ? 'Rename it, change its length, or add notes' : 'Your own text for this item, on this computer: replace its name, or add notes'}">✎</button>${runBtn}` +
+        `<button class="small" data-act="name" title="${SOUNDBOARD ? 'Rename it, change its length, or add notes' : 'Your own text for this item, on this computer: replace its name, or add notes'}">✎</button>${runBtn}${repBtn}` +
         (rollable(it, ro, false) ? `<button class="small" data-act="roll"${rolling ? ' disabled' : ''} title="${rolledOf(it.id) ? 'Another walk-up sting at random (when and where it plays stay)' : 'A walk-up sting at random, at its start (Random stings, under the run sheet, says from where)'}">🎲</button>` : '') +
         `${it.e ? '' : '<button class="small" data-act="add">+ cue</button>'}` +
         (SOUNDBOARD ? `<span class="iorder"><button class="small" data-act="up"${i ? '' : ' disabled'} title="Move it up">↑</button><button class="small" data-act="down"${i < items.length - 1 ? '' : ' disabled'} title="Move it down">↓</button><button class="small" data-act="delitem" title="Remove it (and its cues)">✕</button></span>` : '') +
@@ -1416,6 +1419,7 @@
     else if (b.dataset.act === 'stop' && c) { endFlow(itemId); stopCue(c.id); }
     else if (b.dataset.act === 'edit' && c) editCue(c);
     else if (b.dataset.act === 'repeat' && c) setRepeat(c, !c.repeat);
+    else if (b.dataset.act === 'itemrepeat') { const l = cues[itemId] || [], on = !l.every(x => x.repeat); for (const x of l) setRepeat(x, on); }
     else if (b.dataset.act === 'when' && c) whenForm(b.closest('li[data-cue]'), c, 'Save', (trigger, at) => retimeCue(itemId, c, trigger, at));
     else if (b.dataset.act === 'del' && c) { if (confirm('Remove the cue “' + c.name + '”?')) removeCue(itemId, c.id); }
     else if (b.dataset.act === 'add') addForm(li);
