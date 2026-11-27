@@ -1622,6 +1622,14 @@
       v.src = url;
     });
   }
+  function phonePic(bmp) {                             // for phones: a smaller JPEG data URL, one message (the server's 16 KB)
+    try {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      cv.getContext('2d').drawImage(bmp, 0, 0, 128, 128);
+      for (const q of [0.75, 0.55, 0.35]) { const u = cv.toDataURL('image/jpeg', q); if (u.length < 12000) return u; }
+    } catch (_) { /* none: the phone shows the key without it */ }
+    return null;
+  }
   async function thumbMake(c) {
     const at = thumbAt(c), name = 'pothumb:' + c.id;
     let jpg = await window.videoStore.get(name).catch(() => null);
@@ -1637,7 +1645,7 @@
     const was = thumbs.get(c.id);
     if (was) DeckFace.images.delete(was.key);
     const key = c.id + '@' + at;
-    DeckFace.images.set(key, bmp); thumbs.set(c.id, { at, key });
+    DeckFace.images.set(key, bmp); thumbs.set(c.id, { at, key, small: phonePic(bmp) });
     if (deckBoard && thumbsOn()) deckBoard.changed();
     return true;
   }
@@ -1680,6 +1688,7 @@
     cuesOf: id => cues[id] || [],
     thumbOf,                                           // (a video cue's picture: DeckFace.images key, or null)
     thumbBare: () => store.get(BARE) === '1',          // (Pictures only: no text over it)
+    thumbData: k => { for (const t of thumbs.values()) if (t.key === k) return t.small; return null; },   // (a phone's copy)
     title: titleOf,
     startText: it => { const s = startOf(it); return s ? s.t : ''; },
     following,

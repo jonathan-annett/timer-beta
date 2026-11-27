@@ -570,7 +570,7 @@ var PlayoutDeck = (function () {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'hello') {
         if (modelOf(m.model)) p.model = m.model;
-        if (p.ok) { p.sent = []; return draw(); }
+        if (p.ok) { p.sent = []; p.pics = new Set(); return draw(); }   // (a phone back: everything again, its pictures too)
         const known = typeof m.token === 'string' && tokens().find(x => x.t === m.token);
         if (known) return letIn(p, known);
         p.peer.send({ t: 'pin-required' });
@@ -608,7 +608,7 @@ var PlayoutDeck = (function () {
     function letIn(p, tok) {
       p.ok = true; p.token = tok.t; p.name = tok.name || p.name; p.pin = null;
       p.b = { page: 0, presses: new Map(), model: () => p.model };
-      boards.add(p.b); p.sent = [];
+      boards.add(p.b); p.sent = []; p.pics = new Set();
       changed(); renderPhones();
     }
     function sendFaces(p) {                            // the faces that changed, 8 a message (the server's 16 KB limit)
@@ -618,6 +618,14 @@ var PlayoutDeck = (function () {
       f.forEach((face, i) => { const j = JSON.stringify(face); if (p.sent[i] !== j) { p.sent[i] = j; k[i] = face; } });
       const keys = Object.keys(k);
       if (!keys.length) return;
+      // Video thumbnails (the owner, 27 Nov 2026): each picture sent once, before the keys that show it ({t:'pic', key,
+      // data}: a small JPEG); one it can't have is left off (the key as ever)
+      for (const i of keys) {
+        const t = k[i].thumb;
+        if (!t || p.pics.has(t)) continue;
+        const data = api.thumbData && api.thumbData(t);
+        if (data) { p.peer.send({ t: 'pic', key: t, data }); p.pics.add(t); } else { k[i] = Object.assign({}, k[i]); delete k[i].thumb; delete k[i].bare; }
+      }
       for (let n = 0; n < keys.length; n += 8) {
         const part = {}; keys.slice(n, n + 8).forEach(i => { part[i] = k[i]; });
         p.peer.send({ t: 'deck', model: p.model, cols: m.cols, rows: m.rows, full: full && n === 0, k: part });
@@ -785,7 +793,7 @@ var PlayoutDeck = (function () {
       screen: (i, down) => handle(screen, i, down),
       listed: () => listed,
       phoneLink: () => share && phoneLink(),
-      phones: () => [...phones.values()].map(p => ({ id: p.id, ok: p.ok, pin: p.pin, name: p.name, model: p.model, page: p.b && p.b.page })),
+      phones: () => [...phones.values()].map(p => ({ id: p.id, ok: p.ok, pin: p.pin, name: p.name, model: p.model, page: p.b && p.b.page, pics: p.pics ? p.pics.size : 0 })),
     };
     // The arrangement read again (a soundboard loaded from a file, or cleared, wrote it)
     function reloadLayout() {
