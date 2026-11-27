@@ -209,7 +209,8 @@ var PlayoutDeck = (function () {
     // ─── Faces (deck-face.js), the same on a deck and on the page ───
     // Video thumbnails (the owner, 27 Nov 2026; on with the switch): a key that plays a video shows its picture (the
     // item's first video cue's; cue 1 mode and an extra key: its own), its colour then a frame round it
-    const pic = (f, c) => { const k = c && api.thumbOf ? api.thumbOf(c) : null; if (k) f.thumb = k; return f; };
+    // (Pictures only, the owner, 27 Nov 2026: bare, the picture without its text)
+    const pic = (f, c) => { const k = c && api.thumbOf ? api.thumbOf(c) : null; if (k) { f.thumb = k; if (api.thumbBare && api.thumbBare()) f.bare = true; } return f; };
     function itemFace(id, items, cue1) {
       const it = items.get(id);
       if (!it) return { bg: '#000', fg: '#000', press: false, slot: true, a: 'empty' };   // nothing (or an item not on the sheet)

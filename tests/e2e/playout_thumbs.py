@@ -5,7 +5,7 @@ OUTDIR = _os.environ.get('E2E_OUT', '/tmp/timer-e2e'); _os.makedirs(OUTDIR, exis
 # Video thumbnails on the keys (the owner, 27 Nov 2026): every video cue gets a picture (a frame 1 s into its ✂ part,
 # kept in videoStore as pothumb:<id>, decoded ahead); with the switch in the Stream Deck box on, a key that plays a
 # video shows it (face.thumb, painted by DeckFace with the key's colour as a frame). Kept over a reload (not made
-# again), taken again for a new ✂ start, dropped with its cue; an audio key, or the switch off: as ever.
+# again), taken again for a new ✂ start (Pictures only: without its text), dropped with its cue; an audio key, or the switch off: as ever.
 import base64, io, math, mimetypes, os, struct, wave
 from playwright.sync_api import sync_playwright
 BASE = "https://timer.sophtwhere.com/beta/"
@@ -69,6 +69,12 @@ with sync_playwright() as p:
     check("… painted: the frame at 1 s (red, darkened under the text), the key's colour round it", px["mid"][0] > 100 and px["mid"][1] < 60 and px["edge"] != px["mid"], px)
     plain = po.evaluate(PAINT, {k: v for k, v in f0.items() if k != "thumb"})
     check("… (without it: the key's colour all over)", plain["mid"] == plain["edge"], plain)
+    po.check("#deckthumbsbare"); po.wait_for_timeout(300)
+    fb = face(0); bare = po.evaluate(PAINT, fb)
+    check("Pictures only: the picture alone, not darkened (its red full), still framed", fb.get("bare") is True and bare["mid"][0] > 200 and bare["edge"] == px["edge"], [fb.get("bare"), bare, px])
+    check("… the audio key unchanged", "bare" not in face(1), face(1))
+    po.uncheck("#deckthumbsbare"); po.wait_for_timeout(300)
+    check("… off: the text back", "bare" not in face(0), face(0))
     k = po.evaluate("window.__playoutDeck.slots()").index(po.evaluate("window.__playout.show().items[0].id"))
     po.evaluate("k => { window.__playoutDeck.screen(k, true); window.__playoutDeck.screen(k, false); }", k); po.wait_for_timeout(500)
     playing = po.evaluate(PAINT, face(0))
