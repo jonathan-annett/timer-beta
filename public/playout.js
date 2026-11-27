@@ -600,7 +600,8 @@
     if (tones.size) { for (const k of [...tones.keys()]) stopTone(k); renderLevels(); }   // (no 1 kHz under a cue: the owner, 13 Nov 2026)
     const dissolve = c.media === 'video' && how && how.key && dissolveOn() && !flowOn() && [...playing.values()].some(q => q.video);
     const el = c.media !== 'video' ? null : dissolve ? vids.find(v => v !== front) : front;
-    if (el) for (const [id, q] of playing) if (q.video) { if (dissolve && q.el !== el) q.voice.fade(DISSOLVE_MS); else stopCue(id); }   // one video on the output at a time (dissolving: once it's faded; one still fading behind: cut)
+    const olds = [];                                   // dissolving: the video showing, faded out once the new one plays (failing, it plays on)
+    if (el) for (const [id, q] of playing) if (q.video) { if (dissolve && q.el !== el) olds.push(q); else stopCue(id); }   // one video on the output at a time (one still fading behind: cut)
     if (el && !dissolve) for (const v of vids) v.classList.remove('vtop', 'vfade', 'vin');
     const off = how && how.offset > 0 ? how.offset : 0, xin = how && how.fadeIn > 0 ? how.fadeIn : 0;
     const p = { el, video: c.media === 'video', run: !!(how && how.run), item: how && how.item, c, out, endsAt: null };
@@ -610,7 +611,7 @@
     if (p.video) $('stage').querySelector('.idle').hidden = true;
     render();
     let ok = false;
-    try { ok = await p.voice.play(); if (ok && dissolve && playing.get(c.id) === p) dissolveTo(el); if (ok && lenOf(c) && !c.repeat) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
+    try { ok = await p.voice.play(); if (ok && dissolve && playing.get(c.id) === p) { dissolveTo(el); for (const q of olds) q.voice.fade(DISSOLVE_MS); } if (ok && lenOf(c) && !c.repeat) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
     catch (err) { if (playing.get(c.id) === p) status('The browser didn’t let “' + c.name + '” play: click anywhere on ' + (p.video && place === 'external' ? 'the floating window' : 'this page') + ' once.', 'warn'); }
     if (!ok && playing.get(c.id) === p) stopCue(c.id);   // (not when another cue took over meanwhile: no false alarm)
   }
