@@ -234,6 +234,9 @@
     /* Output: video cues play here (full screen it, or capture this window into the vision mixer) */
     #stage { position: relative; background: #000; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     #stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    #stage video.vtop { z-index: 1; }                    /* Dissolve between videos: the new one, over the old (the floating window: EXT_CSS) */
+    #stage video.vfade { opacity: 0; }
+    #stage video.vfade.vin { opacity: 1; transition: opacity 250ms linear; }
     #stage:fullscreen { border: 0; border-radius: 0; }
     #stage .idle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #333; font-size: 13px; }
     #stage .extnote { position: absolute; inset: 0; display: none; flex-direction: column; gap: 6px; align-items: center; justify-content: center; padding: 0 12%; text-align: center; color: var(--dim); font-size: 13px; }
@@ -361,7 +364,7 @@
           <div id="ph-list"></div>
           <div class="row"><button id="ph-again" class="small">Show the code again</button><button id="ph-new" class="small" title="Signs every phone out: the code shown before stops working">New code</button><button id="ph-stop" class="small" title="Phones lose these keys until Show on a phone… again">Stop sharing</button></div>
         </div>
-        <p class="hint" style="margin:4px 0 6px">A key for each item with cues. <span class="t-only">With <b>Follow the timer</b> off, press</span><span class="b-only">Press</span> one to start its item (as ▶ Start item). On an item that’s playing, a tap stops it and holding the key fades it out over <input type="number" id="deckfade" min="0.2" max="10" step="0.1" aria-label="Fade seconds"> s (let go to stop it there). The last key does the same for everything; ◀ ▶ turn the page.<span class="t-only"> With Follow on, the keys show the run sheet and only stop or fade.</span> <label class="check xf"><input type="checkbox" id="deckxfade"> <b>Crossfade on release</b></label>: a key that starts something while others play fades them out over <input type="number" id="deckxfades" min="0.2" max="20" step="0.5" aria-label="Crossfade seconds"> s from the moment you let it go.
+        <p class="hint" style="margin:4px 0 6px">A key for each item with cues. <span class="t-only">With <b>Follow the timer</b> off, press</span><span class="b-only">Press</span> one to start its item (as ▶ Start item). On an item that’s playing, a tap stops it and holding the key fades it out over <input type="number" id="deckfade" min="0.2" max="10" step="0.1" aria-label="Fade seconds"> s (let go to stop it there). The last key does the same for everything; ◀ ▶ turn the page.<span class="t-only"> With Follow on, the keys show the run sheet and only stop or fade.</span> <label class="check xf"><input type="checkbox" id="deckxfade"> <b>Crossfade on release</b></label>: a key that starts something while others play fades them out over <input type="number" id="deckxfades" min="0.2" max="20" step="0.5" aria-label="Crossfade seconds"> s from the moment you let it go. <label class="check"><input type="checkbox" id="deckdissolve"> <b>Dissolve between videos</b></label>: a key that starts a video while another is showing dissolves into it over a quarter of a second (not with Playlist flow).
           <b>Extra keys:</b> drop audio or video files from your computer onto an empty key below (several fill the keys after it), or choose them with <b>Add files to keys…</b> (the first empty keys), for anything that isn’t on the run sheet: they play when pressed<span class="t-only">, Follow or not</span>. <b>+ Page</b> adds a page of empty keys.</p>
         <div id="decklist"></div>
         <div class="row" style="margin-top:8px">
@@ -425,6 +428,6 @@
   <script src="deck-hid.js?v=aba32720"></script>
   <script src="panels.js?v=407fa75f"></script>
   <script src="playout-deck.js?v=c615ab56"></script>
-  <script src="playout.js?v=1fae9a28"></script>
+  <script src="playout.js?v=4c7c697b"></script>
 </body>
 </html>
