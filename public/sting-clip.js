@@ -30,7 +30,8 @@
  *   wav(buf)           an AudioBuffer → a 16-bit WAV Blob
  *   playable(file)     → Promise<File>: an AIFF as WAV (Chrome and Edge can't play or decode AIFF), samples
  *                      untouched; any other file as it is. Called as a file is chosen, never on a listing
- *   play(buf, {loop, offset})  plays an AudioBuffer (loop: over and over until stopped; offset: from that many seconds in) → {stop(), ended: Promise, time()}
+ *   play(buf, {loop, offset})  plays an AudioBuffer (loop: over and over until stopped; offset: from that many seconds in) → {stop(), ended: Promise, time(), loop(on)}
+ *                      (loop(on): over and over from now on, or to its end and stopped; playout's 🔂 Repeat)
  *   preview(src, s)    decode, render and play (the stock dialog's ▶) → {stop()}
  *   open({src, name, region, media, original, hideOriginal, saveLabel, level})  the clip editor: waveform (whole track + zoomed on the
  *                      selection), start/end handles, fades, a loop, loudness and trim, play (levelled: to level.target,
@@ -306,8 +307,9 @@ var StingClip = (function () {
   }
 
   function play(buf, opts) {
-    const role = opts && opts.role, c = audio(role), loop = !!(opts && opts.loop);
-    if (!outOk(role)) return { gain: c.createGain(), ended: Promise.resolve(), duration: buf.duration, refused: true, time: () => 0, stop() {}, fade() {} };   // (its output isn't there)
+    const role = opts && opts.role, c = audio(role);
+    let loop = !!(opts && opts.loop), looped = loop;   // (looped: it has gone round, so time() counts within a pass)
+    if (!outOk(role)) return { gain: c.createGain(), ended: Promise.resolve(), duration: buf.duration, refused: true, time: () => 0, stop() {}, fade() {}, loop() {} };   // (its output isn't there)
     if (c.state === 'suspended') c.resume().catch(() => {});
     const gain = c.createGain(), node = c.createBufferSource();
     node.buffer = buf; node.loop = loop; node.connect(gain); gain.connect(c.destination);
@@ -319,8 +321,9 @@ var StingClip = (function () {
     node.start(0, off);
     return {
       gain, ended, duration: buf.duration,
-      time: () => (loop ? (c.currentTime - t0) % buf.duration : Math.min(buf.duration, c.currentTime - t0)),
+      time: () => (looped ? (c.currentTime - t0) % buf.duration : Math.min(buf.duration, c.currentTime - t0)),
       stop(at) { try { node.stop(at); } catch (_) { /* stopped */ } },
+      loop(on) { loop = node.loop = !!on; if (loop) looped = true; },
       fade(ms) {                                       // fades out from here (even in dB, to −60 dB), then stops
         const now = c.currentTime, end = now + ms / 1000, v = gain.gain.value;
         gain.gain.cancelScheduledValues(now);

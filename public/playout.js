@@ -493,11 +493,12 @@
   // Rehearsal transport (pos, len, pause, resume, seek): a source can't pause, so it's stopped and started again at
   // the offset; gen keeps the stopped one's end from counting as the cue's
   function bufferVoice(c, buf, onEnd, out, off, xin) {   // xin: ms, faded in (the playlist flow's crossfade)
-    let p = null, fading = false, riseEnd = 0, gen = 0, paused = null;
+    let p = null, fading = false, riseEnd = 0, gen = 0, paused = null, again = !!c.repeat;   // again: 🔂
     const watch = q => { const g = ++gen; q.ended.then(() => { if (g === gen) onEnd(); }); };
     const restart = at => {                            // (a 30 ms rise: no click)
       p = StingClip.play(buf, { role: out, offset: at });
       if (p.refused) { p = null; onEnd(); return; }
+      if (again) p.loop(true);
       const t = p.gain.context.currentTime; p.gain.gain.setValueAtTime(0, t); p.gain.gain.linearRampToValueAtTime(gainOf(c, out), t + 0.03);
       watch(p);
     };
@@ -514,6 +515,7 @@
       play() {
         p = StingClip.play(buf, { role: out, offset: off });
         if (p.refused) { p = null; return false; }
+        if (again) p.loop(true);                       // 🔂: the clip as cut, over and over (joined partway: from there)
         if (xin) {
           const t = p.gain.context.currentTime;
           try { p.gain.gain.setValueCurveAtTime(powerCurve(0, gainOf(c, out)), t, xin / 1000); riseEnd = t + xin / 1000; } catch (_) { p.gain.gain.value = gainOf(c, out); }
@@ -531,6 +533,7 @@
         const g = p.gain.gain, t = p.gain.context.currentTime, v = g.value;
         try { g.cancelScheduledValues(t); g.setValueCurveAtTime(powerCurve(v, 0), t, ms / 1000); p.stop(t + ms / 1000); } catch (_) { p.fade(ms); }
       },
+      repeat(on) { again = !!on; if (p) p.loop(on); },
       level(g) { if (p && !fading && p.gain.context.currentTime >= riseEnd) p.gain.gain.setTargetAtTime(g, p.gain.context.currentTime, 0.03); },   // (a quick glide: no click)
       sourceTime: () => (p ? StingClip.sourceAt(p.time(), StingClip.plan(c, c.duration || buf.duration).segs) : null),   // (where in the file: Mark start / end)
       gain: () => (p ? p.gain.gain.value : null),
@@ -541,8 +544,10 @@
   // (over: stopped, or another cue took the element, while play() waited: it then leaves it alone)
   function elementVoice(c, el, url, onEnd, out, off, xin) {   // xin: ms, faded in (the playlist flow's crossfade)
     const r = StingClip.region(c) || {}, start = (r.start || 0) + (off || 0);   // (off: joined partway)
-    let stopEnd = null, stopRamp = null, over = false, g = 0;
+    let stopEnd = null, stopRamp = null, over = false, g = 0, again = !!c.repeat;   // again: 🔂, back to its start at its end
     el.src = url;
+    el.loop = false;                                   // (the element is shared by video cues: set below)
+    const setLoop = () => { el.loop = again && !r.start && r.end == null; };   // the whole file: the browser loops it, seamlessly
     const finish = () => { if (over) return; over = true; if (stopEnd) stopEnd(); if (stopRamp) stopRamp(); el.pause(); onEnd(); };
     let paused = false, out0 = false;
     const v = {
@@ -559,25 +564,28 @@
         if (start) el.currentTime = start;
         g = out ? gainOf(c, out) : 0;                  // (no sound: a video's picture only)
         el.volume = r.fadeIn || off || xin ? 0 : g;
-        el.onended = finish;
+        el.onended = () => { if (again && !over) { el.currentTime = r.start || 0; el.play().catch(finish); } else finish(); };   // (🔂 with a start of its own)
+        setLoop();
         if (window.AudioOut && out) await AudioOut.media(el, out);
         if (over) return false;
         await el.play();
         if (over) return false;
         if (xin) stopRamp = rampEl(el, g, xin, () => { stopRamp = null; el.volume = g; }, 'power');
         else if (r.fadeIn || off) stopRamp = rampEl(el, g, off ? 150 : r.fadeIn, () => { stopRamp = null; el.volume = g; }, !off && !!r.fadeDb);   // (g: its level now; its own fade: its curve)
-        if (r.end != null) stopEnd = tickEvery(50, () => {   // the end of the part: faded out there
+        if (r.end != null) stopEnd = tickEvery(50, () => {   // the end of the part: faded out there (🔂: back to its start)
+          if (again) { if (el.currentTime >= r.end - 0.03) el.currentTime = r.start || 0; return; }
           if (el.currentTime >= r.end - (r.fadeOut || 0) / 1000) { stopEnd(); stopEnd = null; v.fade(r.fadeOut || 30, !!r.fadeDb, true); }   // (its own fade: its curve; not a fade anyone started)
         });
         return true;
       },
       fade(ms, db = true, own = false) { if (over) return; if (paused) return finish(); if (!own) out0 = true; if (stopRamp) stopRamp(); stopRamp = rampEl(el, 0, ms, finish, db); },   // (live: even in dB; paused: nothing to hear, so it's over)
       xfade(ms) { v.fade(ms, 'power'); },              // (the playlist flow: equal power)
+      repeat(on) { again = !!on; if (!over) setLoop(); },   // (off: it plays to its end, faded as usual, and stops)
       level(n) { if (over || !out) return; g = n; if (!stopRamp) el.volume = n; },   // (fading in: it ends at g)
       gain: () => el.volume,
       sourceTime: () => (over ? null : el.currentTime),   // (where in the file: Mark start / end)
       stop() { finish(); },
-      release() { try { el.pause(); el.removeAttribute('src'); el.load(); } catch (_) { /* gone */ } URL.revokeObjectURL(url); },
+      release() { try { el.pause(); el.loop = false; el.removeAttribute('src'); el.load(); } catch (_) { /* gone */ } URL.revokeObjectURL(url); },
     };
     return v;
   }
@@ -609,9 +617,19 @@
     if (p.video) $('stage').querySelector('.idle').hidden = true;
     render();
     let ok = false;
-    try { ok = await p.voice.play(); if (ok && lenOf(c)) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
+    try { ok = await p.voice.play(); if (ok && lenOf(c) && !c.repeat) p.endsAt = performance.now() + Math.max(0, lenOf(c) - off) * 1000; }   // (its countdown)
     catch (err) { if (playing.get(c.id) === p) status('The browser didn’t let “' + c.name + '” play: click anywhere on ' + (p.video && place === 'external' ? 'the floating window' : 'this page') + ' once.', 'warn'); }
     if (!ok && playing.get(c.id) === p) stopCue(c.id);   // (not when another cue took over meanwhile: no false alarm)
+  }
+  // 🔂 Repeat (the owner, 27 Nov 2026: a video loop played from the soundboard loops): a cue played over and over
+  // until it's stopped (■, Stop all, Fade out, Esc), its ✂ part as cut (its fades only where it starts and stops).
+  // Switched while it plays: from now on (off: this pass plays to its end). No countdown while it repeats.
+  function setRepeat(c, on) {
+    if (on) c.repeat = true; else delete c.repeat;
+    saveCues();
+    const p = playing.get(c.id);
+    if (p) { p.endsAt = null; if (p.voice.repeat) p.voice.repeat(on); }
+    render();
   }
   function stopCue(id) {
     const p = playing.get(id);
@@ -1403,7 +1421,7 @@
     let best = null, most = -1;
     for (const [id, p] of playing) {
       if (!p.voice.pos) continue;
-      const left = cueLeft(p.c, null, null);
+      const left = p.c.repeat ? Infinity : cueLeft(p.c, null, null);   // (🔂: it ends last, when it's stopped)
       if (left != null && left > most) { most = left; best = id; }
     }
     return best;
@@ -1427,7 +1445,7 @@
     if (!p) return;
     tpId = id;
     fn(p.voice);
-    if (!p.voice.paused()) p.endsAt = performance.now() + Math.max(0, p.voice.len() - p.voice.pos()) * 1000;   // (its clock)
+    if (!p.voice.paused()) p.endsAt = p.c.repeat ? null : performance.now() + Math.max(0, p.voice.len() - p.voice.pos()) * 1000;   // (its clock; 🔂: none)
     renderClocks();
   }
   function tpFold(open = false) {
@@ -1462,7 +1480,7 @@
   $('tp-pos').addEventListener('change', e => { tpDrag = false; const at = +e.currentTarget.value; e.currentTarget.blur(); tpDo(v => v.seek(at)); });
   $('tp-pos').addEventListener('keydown', e => e.stopPropagation());   // (its arrows move it, not the page's keys)
 
-  // A cue's row: ▶/■, when, its name, length, output, ✎ (when), ✂, ✕. o: {done, locked, flash, board (an extra key: no when)}
+  // A cue's row: ▶/■, when, its name, length, output, ✎ (when), 🔂, ✂, ✕. o: {done, locked, flash, board (an extra key: no when)}
   function cueRow(c, o) {
     const on = playing.has(c.id), single = on && !playing.get(c.id).run && !o.locked;   // (played on its own: its ▶, or a key)
     return `<li data-cue="${esc(c.id)}" class="${o.done ? 'fired' : ''}${on ? ' playing' : ''}">` +
@@ -1472,6 +1490,7 @@
       `<span class="when">${o.board ? 'Its key' : esc(whenText(c))}</span><span class="fname"${c.rolled ? ' title="Picked at random: 🎲 on the item for another; ✂ makes it yours (a roll then leaves it alone)"' : ''}>${c.rolled ? '🎲' : c.media === 'video' ? '🎞' : '🎵'} ${esc(c.name)}</span>` +
       `<span class="clen">${StingClip.region(c) ? '✂ ' : ''}${lenText(c)}</span><span class="clv" data-lv="${esc(c.id)}"></span><span class="cclock" data-clock="${esc(c.id)}"></span>` + outMenu(c) +
       (o.board ? '' : `<button class="small" data-act="when" title="Change when it plays">✎</button>`) +
+      `<button class="small chip rep" data-act="repeat" aria-pressed="${!!c.repeat}" title="${c.repeat ? 'Repeats until stopped (■, Stop all, Fade out). Click: plays once' : 'Repeat: over and over until stopped (a video loop)'}">🔂</button>` +
       `<button class="small" data-act="edit" title="Choose the part to play, fades, a loop and its level (the file isn’t cut)">✂</button>` +
       `<button class="small" data-act="del" title="${o.board ? 'Remove it (its key is free again)' : 'Remove this cue'}">✕</button></li>`;
   }
@@ -1496,6 +1515,7 @@
     if (b.dataset.act === 'fire' && c) play(c);        // by hand: always, followed or not
     else if (b.dataset.act === 'stop' && c) { endFlow(itemId); stopCue(c.id); }
     else if (b.dataset.act === 'edit' && c) editCue(c);
+    else if (b.dataset.act === 'repeat' && c) setRepeat(c, !c.repeat);
     else if (b.dataset.act === 'when' && c) whenForm(b.closest('li[data-cue]'), c, 'Save', (trigger, at) => retimeCue(itemId, c, trigger, at));
     else if (b.dataset.act === 'del' && c) { if (confirm('Remove the cue “' + c.name + '”?')) removeCue(itemId, c.id); }
     else if (b.dataset.act === 'add') addForm(li);
@@ -1889,6 +1909,7 @@
     if (typeof c.file === 'string' && c.file) o.file = c.file.replace(/^.*[\\/]/, '').slice(0, 300);
     if (typeof c.lib === 'string' && c.lib) o.lib = c.lib.slice(0, 200);
     if (c.rolled === true) o.rolled = true;
+    if (c.repeat === true) o.repeat = true;
     Object.assign(o, StingPicker.clipFields(c));        // (the part, fades, loop and level: checked as any clip's)
     if (c.out === 'none' && o.media === 'video') o.out = 'none';
     else if (c.out && typeof c.out === 'object' && typeof c.out.id === 'string') o.out = { id: c.out.id.slice(0, 300), label: String(c.out.label || '').slice(0, 200) };
