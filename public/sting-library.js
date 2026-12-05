@@ -201,7 +201,12 @@ StingLibrary.mount = function (root, opts) {
       const i = Number(li.dataset.i), list = L.read(), e = list[i];
       if (!e) return;
       if (a === 'play') preview('m' + i, e);
-      else if (a === 'del') { if (confirm(`Remove “${e.name}” from your clips?`)) { list.splice(i, 1); L.write(list); render(); if (opts.onChange) opts.onChange(); } }
+      else if (a === 'del') {
+        const q = `Remove “${e.name}” from your clips?`;   // (the run sheet editor's box there: a native confirm() would stop the timer too)
+        if (!(await (window.timerAsk ? window.timerAsk.confirm(q, 'Remove') : confirm(q)))) return;
+        const now = L.read(), j = now.findIndex(x => x.name === e.name);   // (read again after the question)
+        if (j >= 0) { now.splice(j, 1); L.write(now); render(); if (opts.onChange) opts.onChange(); }
+      }
       else if (a === 'edit') {
         const src = await L.source(e, stock);
         if (!src) return msg('That clip’s file isn’t on this computer: use Find files…', true);

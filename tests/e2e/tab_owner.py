@@ -40,9 +40,9 @@ with sync_playwright() as p:
     check("… and runs no run sheet of its own", not t2.evaluate("!!window.runsheet"))
 
     # the case that flickered: the run sheet running, then Reset show, with two tabs open
-    e = c.new_page(); e.goto(BASE + "runsheet.html"); e.wait_for_timeout(800); e.on("dialog", lambda d: d.accept())
+    e = c.new_page(); e.goto(BASE + "runsheet.html"); e.wait_for_timeout(800)
     e.click("#btn-next"); e.wait_for_timeout(4000)
-    e.click("#btn-reset"); e.wait_for_timeout(500)
+    e.click("#btn-reset"); e.click(".ask button:has-text('Reset the show')"); e.wait_for_timeout(500)
     sample = lambda pg: pg.evaluate("""() => new Promise(r => { const out = []; const iv = setInterval(() => out.push(document.getElementById('remain_disp').textContent + (document.documentElement.classList.contains('paused') ? 'P' : '-')), 100); setTimeout(() => { clearInterval(iv); r(out); }, 2500); })""")
     s1, s2 = sample(t1), sample(t2)
     check("after Reset: the timer holds still", set(s1) == {"1:00P"}, sorted(set(s1)))

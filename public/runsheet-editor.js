@@ -124,7 +124,7 @@
         if (cell) cell.textContent = `sending video… ${m.pct}%`;
       } else if (m.t === 'rs-vend') {
         sending.delete(m.id); busy.delete(m.id);
-        if (m.error) alert(m.error);
+        if (m.error) tell(m.error);
         renderAll();
       }
     });
@@ -594,10 +594,10 @@
   async function attachVideo(id, file) {
     const item = sheet.items.find(it => it.id === id);
     if (!item || !file) return;
-    if (!/^video\//.test(file.type)) { alert('That isn’t a video file.'); return; }
+    if (!/^video\//.test(file.type)) { tell('That isn’t a video file.'); return; }
     if (!canEdit) return refused();
     if (REMOTE) return sendVideo(id, file);
-    if (!window.videoStore) { alert('Videos can’t be stored in this browser.'); return; }
+    if (!window.videoStore) { tell('Videos can’t be stored in this browser.'); return; }
     busy.add(id); renderAll();
     try {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -615,7 +615,7 @@
       if (it.duration == null && secs) it.duration = secs;    // the item runs as long as the video
       saveSheet();
     } catch (err) {
-      alert('Couldn’t store the video in this browser: ' + (err && err.message || err) +
+      tell('Couldn’t store the video in this browser: ' + (err && err.message || err) +
         '\n(Is the disk full? Browsers can only use part of the free space.)');
     } finally {
       busy.delete(id);
@@ -626,22 +626,24 @@
   // Remote mode: the file goes to the timer's computer, straight over the local network. Never
   // through the pairing server: on a link through it, adding videos is refused.
   async function sendVideo(id, file) {
-    if (!link.online) { alert('Not connected to the timer right now.'); return; }
+    if (!link.online) { tell('Not connected to the timer right now.'); return; }
     if (!link.lan) {
-      alert('Videos can only be sent to the timer over a direct link on the same network, and this computer is connected through the server.\n\n' +
+      tell('Videos can only be sent to the timer over a direct link on the same network, and this computer is connected through the server.\n\n' +
         'Use the same Wi-Fi or network as the timer’s computer (the badge at the top shows ⚡ LAN direct), or add the video on the timer’s computer.');
       return;
     }
-    if (busy.size) { alert('Wait for the video being sent to finish first.'); return; }
+    if (busy.size) { tell('Wait for the video being sent to finish first.'); return; }
     busy.add(id); sending.set(id, 0); renderAll();
     const duration = await probeDuration(file);
     toParent({ t: 'rs-video', id, file, name: noExt(file.name), duration });
   }
 
-  function removeVideo(id) {
-    const item = sheet.items.find(it => it.id === id);
+  async function removeVideo(id) {
+    let item = sheet.items.find(it => it.id === id);
     if (!item || !item.video) return;
-    if (!confirm(`Remove the video "${item.video.name}" from this item?`)) return;
+    if (!(await sure(`Remove the video "${item.video.name}" from this item?`, 'Remove'))) return;
+    item = sheet.items.find(it => it.id === id);   // (the sheet may have been reloaded while it asked)
+    if (!item || !item.video) return;
     if (!REMOTE) window.videoStore && window.videoStore.remove(item.video.key).catch(() => {});   // remote: the timer tidies up
     delete item.video; delete item.videoIdle;
     saveSheet();
@@ -790,28 +792,28 @@
   async function attachSting(id, file, extra) {   // extra: {name, clip, lib} (a library clip)
     const item = sheet.items.find(it => it.id === id);
     if (!item || !file) return;
-    try { file = await StingClip.playable(file); } catch (err) { alert(err && err.message || err); return; }   // (an AIFF as WAV)
-    if (!isMedia(file)) { alert('That isn’t an audio or video file.'); return; }
+    try { file = await StingClip.playable(file); } catch (err) { tell(err && err.message || err); return; }   // (an AIFF as WAV)
+    if (!isMedia(file)) { tell('That isn’t an audio or video file.'); return; }
     if (!canEdit) return refused();
-    if (item.video) { alert('This item has a video. Remove it first: an item has a video or a walk-up sting, not both.'); return; }
+    if (item.video) { tell('This item has a video. Remove it first: an item has a video or a walk-up sting, not both.'); return; }
     const media = file.type.startsWith('video/') ? 'video' : 'audio';
     if (REMOTE) {
-      if (!link.online) { alert('Not connected to the timer right now.'); return; }
-      if (!link.lan) { alert('A sting file can only be sent to the timer over a direct link on the same network (the badge at the top shows ⚡ LAN direct). A stock sting or a link works from anywhere.'); return; }
-      if (busy.size) { alert('Wait for the file being sent to finish first.'); return; }
+      if (!link.online) { tell('Not connected to the timer right now.'); return; }
+      if (!link.lan) { tell('A sting file can only be sent to the timer over a direct link on the same network (the badge at the top shows ⚡ LAN direct). A stock sting or a link works from anywhere.'); return; }
+      if (busy.size) { tell('Wait for the file being sent to finish first.'); return; }
       busy.add(id); sending.set(id, 0); renderAll();
       const duration = await probeDuration(file);
       toParent({ t: 'rs-video', kind: 'sting', id, file, name: noExt(file.name), duration, label: extra && extra.name, clip: extra && extra.clip, lib: extra && extra.lib });
       return;
     }
-    if (!window.videoStore) { alert('Stings can’t be stored in this browser.'); return; }
+    if (!window.videoStore) { tell('Stings can’t be stored in this browser.'); return; }
     busy.add(id); renderAll();
     try {
       const st = await keepStingFile(id, file, extra);
       if (!sheet.items.find(x => x.id === id)) { window.videoStore.remove(st.key); return; }
       setSting(id, st);
     } catch (err) {
-      alert('Couldn’t store the sting in this browser: ' + (err && err.message || err));
+      tell('Couldn’t store the sting in this browser: ' + (err && err.message || err));
     } finally {
       busy.delete(id);
       renderAll();
@@ -836,7 +838,7 @@
     let src = null;
     if (s.key && !REMOTE && window.videoStore) { try { src = await window.videoStore.get(s.key); } catch (_) { /* not here */ } }
     if (!src && s.url) src = s.url;
-    if (!src) { alert('This sting’s file is kept on the timer’s computer: trim it there.'); return; }
+    if (!src) { tell('This sting’s file is kept on the timer’s computer: trim it there.'); return; }
     const r = await StingClip.open({ src, name: s.name, region: s, media: s.media });
     if (!r) return;
     const now = sheet.items.find(x => x.id === id);
@@ -860,10 +862,12 @@
     now.sting = st;
     saveSheet();
   }
-  function removeSting(id) {
-    const item = sheet.items.find(it => it.id === id);
+  async function removeSting(id) {
+    let item = sheet.items.find(it => it.id === id);
     if (!item || !item.sting) return;
-    if (!confirm(`Remove the walk-up sting "${item.sting.name}" from this item?`)) return;
+    if (!(await sure(`Remove the walk-up sting "${item.sting.name}" from this item?`, 'Remove'))) return;
+    item = sheet.items.find(it => it.id === id);
+    if (!item || !item.sting) return;
     if (!REMOTE && item.sting.key && window.videoStore) window.videoStore.remove(item.sting.key).catch(() => {});
     delete item.sting;
     saveSheet();
@@ -1303,7 +1307,7 @@
   function ask(html, buttons) {
     return new Promise(resolve => {
       const wrap = document.createElement('div');
-      wrap.className = 'ask';
+      wrap.className = 'ask ask-top';
       wrap.innerHTML = '<div class="ask-box" role="alertdialog" aria-modal="true"><div class="ask-text"></div><div class="ask-btns"></div></div>';
       wrap.querySelector('.ask-text').innerHTML = html;
       const cancel = (buttons.find(b => b.cancel) || buttons[buttons.length - 1]).value;
@@ -1326,6 +1330,11 @@
       (first || wrap.querySelector('button')).focus();
     });
   }
+  // In place of alert() and confirm(), which would stop the timer too: this window is the timer's (window.open
+  // shares its event loop), so a native dialog froze the countdown, the deck and the phones (Dec 2026)
+  function tell(text) { return ask(esc(text).replace(/\n/g, '<br>'), [{ label: 'OK', value: true, kind: 'primary', cancel: true }]); }
+  function sure(text, yes, no) { return ask(esc(text), [{ label: yes || 'OK', value: true, kind: 'primary' }, { label: no || 'Cancel', value: false, cancel: true }]); }
+  window.timerAsk = { alert: tell, confirm: sure };   // (for sting-picker.js and sting-library.js, which also serve pages of their own)
   const editorNow = () => Date.now() + (REMOTE ? 0 : Number(localStorage.getItem('internetTimeError')) || 0);
   // Seconds left on the countdown, from the preview (the timer's own figure); null if unknown
   function remainingSec() {
@@ -1536,15 +1545,22 @@
       case 'del':
         // Already run: hidden, not wiped (the record of the day keeps it)
         if (rowRole(i) === 'done') { sheet.items[i].hidden = true; saveSheet(); break; }
-        if (id === state.currentId && !state.finished && !confirm('This item is running now. Delete it anyway?')) return;
-        if (sheet.items[i].video && !confirm(`This item has a video ("${sheet.items[i].video.name}"). Delete the item and its video?`)) return;
-        sheet.items.splice(i, 1);
-        saveSheet();
-        cleanUpVideos();
+        deleteRow(id);
         break;
     }
   });
 
+  async function deleteRow(id) {
+    const at = () => sheet.items.findIndex(it => it.id === id);   // (again after each question: the sheet may have changed)
+    if (id === state.currentId && !state.finished && !(await sure('This item is running now. Delete it anyway?', 'Delete'))) return;
+    const it = sheet.items[at()];
+    if (it && it.video && !(await sure(`This item has a video ("${it.video.name}"). Delete the item and its video?`, 'Delete'))) return;
+    const i = at();
+    if (i < 0) return;
+    sheet.items.splice(i, 1);
+    saveSheet();
+    cleanUpVideos();
+  }
   function addItem() {
     const it = { id: C.newId(), name: '', start: null, duration: null };
     sheet.items.push(it);
@@ -1578,7 +1594,7 @@
 
   // ─── Import / export ──────────────────────────────────────────────────────
 
-  function importText(mode) {
+  async function importText(mode) {
     const text = $('imp-text').value;
     const msg = $('imp-msg');
     const res = C.parseText(text);
@@ -1587,7 +1603,7 @@
       msg.textContent = 'Nothing to add — paste some rows first.';
       return;
     }
-    if (mode === 'replace' && sheet.items.length && !confirm(`Replace all ${sheet.items.length} items with the ${res.items.length} pasted?`)) return;
+    if (mode === 'replace' && sheet.items.length && !(await sure(`Replace all ${sheet.items.length} items with the ${res.items.length} pasted?`, 'Replace'))) return;
     // Replace: rows that are items already here (same id, else same name) stay those items (C.matchRows)
     let rows = res.items, matched = 0, dropped = 0;
     if (mode === 'replace') {
@@ -1597,7 +1613,7 @@
       sheet.items = kept.concat(rows);
     } else sheet.items = sheet.items.concat(rows = C.freshIds(sheet.items, rows));
     saveSheet();
-    if (mode === 'replace' && (state.log || []).length && confirm('Also reset the show? This clears the log and starts again from the top.')) send('reset');
+    if (mode === 'replace' && (state.log || []).length) sure('Also reset the show? This clears the log and starts again from the top.', 'Reset the show', 'No').then(y => y && send('reset'));
 
     const cols = Array.isArray(res.columns) ? res.columns.filter(Boolean).join(', ') : 'one item per line';
     msg.className = res.warnings.length ? 'warn' : 'ok';
@@ -1641,16 +1657,16 @@
 
   $('csv-export').addEventListener('click', () => download(fileBase() + '.csv', C.toCSV(sheet)));
 
-  $('standardise').addEventListener('click', () => {
+  $('standardise').addEventListener('click', async () => {
     if (!sheet.items.length) return;
-    if (!confirm('Write the calculated start times and durations into every row?')) return;
+    if (!(await sure('Write the calculated start times and durations into every row?', 'Write them in'))) return;
     sheet = C.standardise(sheet);
     saveSheet();
   });
 
   // Clear sheet: in the Add items panel and above the ✕ column
-  function clearSheet() {
-    if (scaling || !sheet.items.length || !confirm('Delete every item in the run sheet?' + (keptItems().length ? ' Items that have already run stay in the record, hidden.' : ''))) return;
+  async function clearSheet() {
+    if (scaling || !sheet.items.length || !(await sure('Delete every item in the run sheet?' + (keptItems().length ? ' Items that have already run stay in the record, hidden.' : ''), 'Delete them all'))) return;
     sheet.items = keptItems();
     saveSheet();
   }
@@ -1687,8 +1703,8 @@
     if (!e.repeat) send('fadeout');
   });
   $('btn-back').addEventListener('click', () => send('back'));
-  $('btn-reset').addEventListener('click', () => {
-    if (confirm('Reset the show? This clears the log and goes back to before the first item. In run sheet mode the timer then stands by with the first item, paused, until it starts.')) send('reset');
+  $('btn-reset').addEventListener('click', async () => {
+    if (await sure('Reset the show? This clears the log and goes back to before the first item. In run sheet mode the timer then stands by with the first item, paused, until it starts.', 'Reset the show')) send('reset');
   });
   $('active').addEventListener('change', e => send('active', { on: e.target.checked }));
   $('autostart').querySelector('input').addEventListener('change', e => send('autostart', { on: e.target.checked }));

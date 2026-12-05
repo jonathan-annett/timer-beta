@@ -42,7 +42,7 @@ Each row: the main files, the tests (`tests/e2e/`), and the section of `docs/arc
 | Help | `help-overlay.js`, `markdown-lite.js` (renders `README.md`) | | *Help overlay* |
 | Stream Deck | `streamdeck.js`, `deck-hid.js`, `deck-face.js`, `virtual-deck.js`, `deck.html`, `webhid-client.js` (the webhid frame: its site is the `../webhid` repo) | `streamdeck_*`, `virtual_deck`, `webhid_frame`, `webhid_split`, `webhid_strip` | *Stream Deck WebHID* |
 | Run sheet | `runsheet-core.js`, `runsheet.js`, `runsheet.html`, `runsheet-editor.js`, `runsheet-dock.js` | `runsheet_*`, `editor_clock` | *Run Sheet* |
-| Sharing: pairing, phones, displays | `remote-control.js`, `remote-peer.js`, `remote-clock.js`, `remote.html`, `remote-phone.js`, `display.html`, `control.html`, `back-guard.js`; server `remote-server.js` | `control_pair`, `devices`, `relink`, `clock_sync`, `phone_runsheet_edit` | *Phone Remote Control* |
+| Sharing: pairing, phones, displays | `remote-control.js`, `remote-peer.js`, `remote-clock.js`, `remote.html`, `remote-phone.js`, `display.html`, `control.html`, `back-guard.js`; server `remote-server.js` | `control_pair`, `devices`, `relink`, `clock_sync`, `phone_runsheet_edit`, `admin_adopt` | *Phone Remote Control* |
 | Overlay | `overlay.html`, `overlay.js`, `overlay-view.js`, `local-overlay.js`, `key-focus.js` | `overlay_pair`, `local_overlay` | *Phone Remote Control* (overlay paragraphs) |
 | Glasses | `glasses/` (TypeScript + Vite), plan `docs/glasses-g2-plan.md` | `glasses_pair`, `glasses_offer` | *Phone Remote Control* (glasses, device codes) |
 | Companion | its own repo (`../companion-module-sophtwhere-presentationtimer`) | `companion_link` | *Bitfocus Companion* |
@@ -81,6 +81,9 @@ Each row: the main files, the tests (`tests/e2e/`), and the section of `docs/arc
 - **Nothing the deck, phones or Companion rely on runs on animation frames.** A background tab gets none;
   ticks come from a Blob worker (`startTicker()`), deck repaints fall back to microtasks when hidden. The
   owner runs the timer page minimized behind PowerPoint with only a deck.
+- **No native dialogs** (`alert` / `confirm` / `prompt`) in the timer page or any window it opens: they stop
+  its event loop (the countdown, the deck, the phones). Two clicks for anything destructive, the run sheet
+  editor's `ask()`, or a message in place.
 - **Script order.** `timer.js` calls functions during startup before later lines run: module-level state
   they use must be `var` or declared above the first call (a `let` crashed the controller once).
 

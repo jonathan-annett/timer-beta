@@ -32,13 +32,17 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=["--no-proxy-server"]); c = b.new_context(ignore_https_errors=True, accept_downloads=True)
     c.add_init_script("if(!localStorage.__s){localStorage.clear();localStorage.__s=1;localStorage.internetTimeError='0';localStorage.runsheet=" + json.dumps(json.dumps(SHEET)) + "}")
     c.route("**/*", h); e = c.new_page(); e.on("pageerror", lambda x: errs.append(str(x)))
-    answers = []                                       # confirm() answers, in order (default: yes)
-    e.on("dialog", lambda d: d.accept() if not answers or answers.pop(0) else d.dismiss())
+    answers = []                                       # answers to the editor's questions, in order (default: yes)
     e.goto(BASE + "runsheet.html"); e.wait_for_timeout(1200)
     sheet = lambda: e.evaluate("JSON.parse(localStorage.runsheet).items")
     def replace(text, mode="replace"):
         e.evaluate("t => { const x = document.getElementById('imp-text'); x.value = t; }", text)
-        e.evaluate("m => document.getElementById(m).click()", "imp-" + mode); e.wait_for_timeout(400)
+        e.evaluate("m => document.getElementById(m).click()", "imp-" + mode)
+        for _ in range(3):                             # its questions are its own boxes (.ask: a native confirm() would stop the timer)
+            e.wait_for_timeout(300)
+            if not e.locator(".ask").count(): break
+            e.click(".ask .ask-btns button >> nth=" + ("0" if not answers or answers.pop(0) else "-1"))
+        e.wait_for_timeout(200)
         print("  message:", e.text_content("#imp-msg"))
 
     # Export CSV: Start, Name, Duration, Id

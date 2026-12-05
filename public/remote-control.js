@@ -342,6 +342,7 @@
     if (m.t === 'hello' && m.client === 'g2') { e.client = 'g2'; e.wants = m.mode === 'operator' ? 'operator' : 'presenter'; }
     if (m.t === 'hello' && m.client === 'playout' && PLAYOUT) e.client = 'playout';   // a playout computer (playout.html): a view-only device that gets the run sheet
     if (m.t === 'hello' && m.client === 'assist' && ASSIST) e.client = 'assist';   // the assist station (assist.html); without the trial, a plain view-only device
+    if (m.t === 'hello' && m.client === 'adopter') e.client = 'adopter';   // another timer's admin phone, here once to hand over a link (adopt): checked, not kept
     if (m.t === 'hello' && m.client === 'mgr-phone' && MANAGE) e.client = 'mgr-phone';   // an admin phone of a management console, asking to add this timer (manageAsk)
     // A management console comes back only with the token a grant gave it (answerManage), never through
     // the proximity check: without one it's told it was revoked, and gets nothing
@@ -1152,7 +1153,10 @@
 #phone-panel .pp-dev { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 3px 0; }
 #phone-panel .pp-devbtns { flex: none; white-space: nowrap; }
 #phone-panel .pp-devbtns button { font-size: 11px; padding: 1px 6px; margin-left: 4px; }
-#phone-panel .pp-devbtns button.pp-armed { background: #5a1a1a; border-color: #a33; color: #fff; }
+#phone-panel .pp-devbtns button.pp-armed, #phone-panel .pp-renew.pp-armed { background: #5a1a1a; border-color: #a33; color: #fff; }
+#phone-panel .pp-rename { margin-top: 8px; font-size: 12px; color: #ccc; }
+#phone-panel .pp-rename .pp-askrow input.pp-newname { flex: 1 1 auto; min-width: 0; width: auto; font-size: 15px; letter-spacing: normal; text-align: left; }
+#phone-panel .pp-serr { color: #ff8080; }
 #phone-panel .pp-known summary { cursor: pointer; color: #aaa; margin-top: 6px; }
 #phone-panel .pp-pin { display: block; font-size: 12px; color: #bbb; margin: 6px 0 2px; cursor: pointer; }
 #phone-panel .pp-pin input { vertical-align: middle; margin: 0 4px 0 0; }
@@ -1271,8 +1275,11 @@
       <div class="pp-row"><button class="pp-pair" title="Show a 6-digit code to type on another computer on this network (no QR code or link needed)">Pair a computer</button></div>
       <div class="pp-row"><button class="pp-copy">Copy link</button><button class="pp-renew" title="Disconnect all phones and make a new code">New code</button><button class="pp-toggle"></button></div>
       <div class="pp-peers"></div>
+      <div class="pp-rename" hidden><b>Name for this device</b> (e.g. “Sam’s phone”, “FOH overlay”):
+        <span class="pp-askrow"><input class="pp-newname" maxlength="40" autocomplete="off"><button class="pp-nameok">Save</button><button class="pp-nameno">Cancel</button></span></div>
       <details class="pp-adv"${TOUCH ? ' hidden' : ''}><summary>Server</summary>
         <div class="pp-row"><input class="pp-server" spellcheck="false"><button class="pp-apply">Apply</button></div>
+        <div class="pp-hint pp-serr" hidden>The server address must start with wss://</div>
         <div class="pp-hint">Default: ${RemotePeer.defaultServer()}. Phones on the same Wi-Fi connect directly; otherwise through the server.</div>
       </details>`;
     document.body.appendChild(el);
@@ -1327,14 +1334,29 @@
       renderPanel();
     }));
     el.querySelector('.pp-copy').addEventListener('click', () => navigator.clipboard && navigator.clipboard.writeText(phoneLink()));
-    el.querySelector('.pp-renew').addEventListener('click', () => {
-      if (!confirm('Make a new code? Phones using the current one will be disconnected.')) return;
+    // Two clicks, like Revoke: a confirm() would stop the timer's page until it's answered (Dec 2026)
+    let renewArmed = 0;
+    el.querySelector('.pp-renew').addEventListener('click', ev => {
+      const b = ev.currentTarget;
+      if (Date.now() - renewArmed > 3000) {
+        renewArmed = Date.now(); b.textContent = 'Sure? Every phone is disconnected'; b.classList.add('pp-armed');
+        setTimeout(() => { if (Date.now() - renewArmed >= 3000) { b.textContent = 'New code'; b.classList.remove('pp-armed'); } }, 3100);
+        return;
+      }
+      renewArmed = 0; b.textContent = 'New code'; b.classList.remove('pp-armed');
       pairing(true); restart(); renderPanel(true);
+    });
+    el.querySelector('.pp-nameok').addEventListener('click', () => saveRename());
+    el.querySelector('.pp-nameno').addEventListener('click', () => endRename());
+    el.querySelector('.pp-newname').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') saveRename(); else if (ev.key === 'Escape') endRename();
     });
     el.querySelector('.pp-toggle').addEventListener('click', () => (enabled ? disable() : enable()));
     el.querySelector('.pp-apply').addEventListener('click', () => {
       const v = el.querySelector('.pp-server').value.trim();
-      if (v && !/^wss?:\/\//i.test(v)) { alert('The server address must start with wss://'); return; }
+      const bad = !!v && !/^wss?:\/\//i.test(v);
+      el.querySelector('.pp-serr').hidden = !bad;    // (not an alert(): that would stop the timer's page)
+      if (bad) return;
       if (v && v !== defaultServer()) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY);
       restart(); renderPanel(true);
     });
@@ -1482,7 +1504,7 @@
           : e.role === 'view' ? '<span class="pp-view">view only</span> · ' : e.role === 'admin' ? '<span class="pp-admin">admin</span> · ' : e.role === 'companion' ? 'Companion · ' : '') +
         (e.edit === 'yes' ? '<span class="pp-admin">editing</span> · ' : '') +
         `${e.peer.mode === 'lan' ? '<b class="pp-lan">LAN direct</b>' : e.peer.mode === 'p2p' ? '<b class="pp-lan" title="A direct link over the internet: not the same network">direct</b>' : '<b class="pp-srv">via server</b>'}</span>` +
-        (e.approved && e.token && e.client !== 'mgr-phone' ? deviceButtons(e.token, e.edit === 'yes', e.client === 'g2' ? e.g2 : null, e.assist === 'yes', e.client === 'manage') : '') + '</div>').join('') +
+        (e.approved && e.token && e.client !== 'mgr-phone' && e.client !== 'adopter' ? deviceButtons(e.token, e.edit === 'yes', e.client === 'g2' ? e.g2 : null, e.assist === 'yes', e.client === 'manage') : '') + '</div>').join('') +
       (lanCount < peers.size ? '<div class="pp-hint">"via server": no direct link could be made (a network in between blocks it).</div>' : '') +
       (shareNote ? `<div class="pp-hint">${shareNote}</div>` : '')) +
       (away.length ? `<details class="pp-known"${knownOpen ? ' open' : ''}><summary>Known devices, not connected (${away.length})</summary>` +
@@ -1557,16 +1579,29 @@
   // Each approved device is known by its token, so its name follows it across reconnects. Revoke
   // takes one device out (its approval goes, it's told and disconnected) without New code's
   // starting everyone again; to come back it has to pass the proximity check.
+  // The name is typed in a box under the list (outside .pp-peers, which every renderPanel() redraws),
+  // not a prompt(): a prompt stops the timer's page, so the countdown, the deck and the phones froze
+  // while it was open (Dec 2026).
+  var renaming = null;                           // the token of the device being renamed
   function renameDevice(token) {
     const x = approvedEntry(token);
     if (!x) return;
     const live = [...peers.values()].find(e => e.token === token);
-    const name = prompt('Name for this device (e.g. “Sam’s phone”, “FOH overlay”):', x.name || (live ? deviceLabel(live) : ''));
-    if (name === null) return;
-    updateApproved(token, { name: cleanName(name) });
-    for (const e of peers.values()) if (e.token === token) e.name = cleanName(name);
+    const box = panel().querySelector('.pp-rename'), input = box.querySelector('.pp-newname');
+    renaming = token;
+    input.value = x.name || (live ? deviceLabel(live) : '');
+    box.hidden = false;
+    input.focus(); input.select();
+  }
+  function saveRename() {
+    const token = renaming, name = cleanName(panel().querySelector('.pp-newname').value);
+    endRename();
+    if (!token || !approvedEntry(token)) return;  // (revoked meanwhile)
+    updateApproved(token, { name });
+    for (const e of peers.values()) if (e.token === token) e.name = name;
     renderPanel();
   }
+  function endRename() { renaming = null; panel().querySelector('.pp-rename').hidden = true; }
   function revokeDevice(token) {
     saveApproved(approvedList().filter(x => x.t !== token));
     for (const e of peers.values()) {
@@ -1602,7 +1637,7 @@
     const now = Date.now();
     const entry = { t: token, name: e.suggest || '', role: e.role, added: now, seen: now };
     if (e.client === 'g2') entry.g2 = e.g2 = g2 === 'operator' ? 'operator' : 'presenter';   // Presenter unless the operator picked otherwise
-    if (e.client !== 'mgr-phone') saveApproved(approvedList().concat(entry));   // (an admin phone only asks, once: not kept)
+    if (e.client !== 'mgr-phone' && e.client !== 'adopter') saveApproved(approvedList().concat(entry));   // (an admin phone, a console's or another timer's handing over a link, only asks once: not kept)
     e.approved = true; e.pin = null; e.token = token; e.name = e.suggest || ''; e.edit = 'no'; e.assist = 'no';
     e.peer.send({ t: 'pin-ok', token });       // the phone says hello again and gets its state
     renderPanel();

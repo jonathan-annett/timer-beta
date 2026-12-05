@@ -102,8 +102,11 @@ with sync_playwright() as p:
     d.click("#refuse"); d.wait_for_timeout(1500)
     check("Refuse: that phone is disconnected", "Refused" in d.text_content("#donemsg"), d.text_content("#donemsg"))
     # New code: the old code stops working
-    d.on("dialog", lambda dl: dl.accept())
+    dialogs = []; d.on("dialog", lambda dl: (dialogs.append(dl.message), dl.accept()))
     d.click("#again"); d.wait_for_timeout(800)
+    d.click("#newcode"); d.wait_for_timeout(300)
+    check("New code: the first click asks (on the button, no dialog), nothing changes yet",
+          "Sure?" in d.text_content("#newcode") and d.get_attribute("#qr", "title") == link2 and not dialogs, (d.text_content("#newcode"), dialogs))
     d.click("#newcode"); d.wait_for_timeout(1500)
     link3 = d.get_attribute("#qr", "title")
     check("New code: a fresh code shown, different from before", link3 and link3 != link2, (link2, link3))
