@@ -114,7 +114,7 @@
     onTap('touch-help-btn', () => { closeMore(); if (window.timerHelp) window.timerHelp.open('phones-and-tablets'); });
     onTap('touch-remote-btn', () => {
       const rc = window.remoteControl;
-      if (!rc) { closeMore(); alert('Phone control isn’t available on this copy of the timer.'); return; }
+      if (!rc) { remoteBtn.querySelector('small').textContent = 'Phone control isn’t available on this copy of the timer.'; return; }   // (said here, not in an alert(): that stops the timer)
       if (rc.shared) { rc.takeBack(); setTimeout(() => remoteLabel(true), 700); return; }   // stays open: the item says it's done
       closeMore(); rc.open();
     });

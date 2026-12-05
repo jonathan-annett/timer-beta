@@ -199,8 +199,7 @@ with sync_playwright() as p:
     # the library as a panel inside the run sheet editor
     e.click(".sting-tab[data-mode=edited]"); e.click("#sting-lib"); e.wait_for_timeout(800)
     check("Open the sting library: a panel over the editor, with my clips", e.is_visible(".sting-libwrap") and "Fresh clip" in e.inner_text(".sting-libwrap .sl-mine"))
-    e.on("dialog", lambda d: d.accept())
-    e.click('.sting-libwrap .sl-mine li[data-i="1"] button[data-a=del]'); e.wait_for_timeout(400)
+    e.click('.sting-libwrap .sl-mine li[data-i="1"] button[data-a=del]'); e.click(".ask-top button:has-text('Remove')"); e.wait_for_timeout(400)   # (the editor's box, over the library)
     e.click(".sting-libdone"); e.wait_for_timeout(400)
     check("Done: back in the dialog, its list up to date", not e.is_visible(".sting-libwrap") and e.is_visible(".sting-dlg") and mineOpts() == ["Sarah's walk-on"], mineOpts())
     e.keyboard.press("Escape")

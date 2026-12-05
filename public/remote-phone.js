@@ -988,17 +988,22 @@
   // ─── Admin: set up another computer ──────────────────────────────────────
   // 1. Scan the QR code another computer shows in its share panel (its Control code, which lets
   //    this phone send it commands). It must be a different timer from ours.
-  // 2. Choose what it should become. Ask OUR timer for that link (it only answers controllers).
-  // 3. Join the other computer's room with its key and hand it the link; it shows a notice and,
-  //    unless someone there cancels, opens remote.html with our timer's link.
+  // 2. Join the other computer's room with its key and pass its proximity check (this phone shows a
+  //    number; someone types it into that computer's share panel).
+  // 3. Choose what it should become. Ask OUR timer for that link (it only answers admins).
+  // 4. Hand it the link; it shows a notice and, unless someone there cancels, opens remote.html
+  //    with our timer's link.
+  //    (Until Dec 2026 the phone sent the link straight away: since the proximity check, the other
+  //    computer ignored it and listed "Phone n · waiting for its number" until the phone gave up.)
 
   let scanStream = null, scanTimer = null, detector = null, scanCanvas = null, lastRejected = '';
   let target = null, pending = null;
 
-  function admStatus(text, kind) {
+  function admStatus(text, kind, pin) {
     const el = $('admstatus');
     el.textContent = text || '';
     el.className = kind || '';
+    if (pin) { const b = document.createElement('b'); b.className = 'admpin'; b.textContent = pin; el.prepend(b); }   // big, like the pairing number
   }
   function loadScript(src) {
     return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
@@ -1086,8 +1091,7 @@
     lastRejected = '';
     stopScan();
     if (navigator.vibrate) navigator.vibrate(30);
-    admStatus('Found another timer (' + room + '). What should that computer become?', 'ok');
-    $('admchoose').hidden = false;
+    connectOther(target);
     return true;
   }
 
@@ -1095,35 +1099,25 @@
   $('admscanbtn').addEventListener('click', () => { adminReset(); startScan(); });
   $('admstop').addEventListener('click', () => { stopScan(); if (!target) admStatus(''); });
 
-  function shareTo(mode) {
-    if (!target) return;
-    if (!peer || !hostOnline) return admStatus('This phone isn’t connected to its timer right now.', 'error');
-    $('admchoose').hidden = true;
-    const req = Math.random().toString(36).slice(2, 12);
-    pending = { req, mode, target, timer: setTimeout(() => fail('This timer didn’t answer. Is it still connected?'), 8000) };
-    admStatus('Asking this timer for the link…');
-    peer.send({ t: 'share', mode, req });
-  }
-
   const oldServerText = () => 'This timer’s pairing server is out of date, so view-only displays can’t connect. Update remote-server.js on the server, or choose A remote control.';
   function fail(msg) {
     if (!pending) return;
     clearTimeout(pending.timer);
     if (pending.ws) try { pending.ws.close(); } catch (_) { /* gone */ }
     pending = null;
+    $('admchoose').hidden = true;
     admStatus(msg, 'error');
   }
+  const later = (p, ms, msg) => { clearTimeout(p.timer); p.timer = setTimeout(() => { if (pending === p) fail(msg); }, ms); };
 
-  // Our timer answered with the link: deliver it to the other computer
-  function onShareLink(m) {
-    if (!pending || m.req !== pending.req) return;
-    if (m.error === 'not-admin') return fail('Only an admin phone can set up other computers. Scan the timer’s Admin code with this phone.');
-    if (m.error === 'old-server') return fail(oldServerText(pending.mode));
-    if (typeof m.frag !== 'string') return;
-    clearTimeout(pending.timer);
-    const p = pending, t = p.target;
-    admStatus('Sending it to the other computer…');
-    p.timer = setTimeout(() => fail('The other computer didn’t answer. Is its timer page open with phone control on?'), 10000);
+  // Straight after the scan: join the other computer's room and pass its proximity check, as any
+  // phone does (this phone shows a number; someone there types it into the share panel). Only then
+  // the menu: an expired code or a closed timer shows before anything is chosen (the owner's
+  // suggestion, Dec 2026).
+  function connectOther(t) {
+    const p = pending = { target: t, checked: false };
+    admStatus('Found another timer (' + t.room + '). Connecting to it…');
+    later(p, 10000, 'The other computer didn’t answer. Is its timer page open with phone control on?');
     let ws2, peer2 = null;
     try { ws2 = new WebSocket(RemotePeer.socketUrl(t.server, { room: t.room })); RemotePeer.keepAlive(ws2); } catch (_) { return fail('Bad server address in that code.'); }
     p.ws = ws2;
@@ -1133,14 +1127,13 @@
       if (x.type === 'joined') {
         if (x.role && x.role !== 'control' && x.role !== 'admin') return fail('That code doesn’t allow control. Choose Control on the other computer.');
         if (!x.hostOnline) return fail('The other computer’s timer isn’t connected right now.');
-        peer2 = RemotePeer.create({
+        peer2 = p.peer2 = RemotePeer.create({
           initiator: false,
           relay: msg => { if (ws2.readyState === WebSocket.OPEN) ws2.send(JSON.stringify({ type: 'up', msg })); },
-          onMessage: r => onAdoptReply(p, r),
+          onMessage: r => onOther(p, r),
           onModeChange: () => {},
         });
-        p.peer2 = peer2;
-        peer2.send({ t: 'adopt', req: p.req, mode: p.mode, frag: m.frag });
+        peer2.send({ t: 'hello', client: 'adopter' });   // → pin-required
       } else if (x.type === 'down' && peer2) {
         peer2.receive(x.msg);
       } else if (x.type === 'error') {
@@ -1148,16 +1141,58 @@
       }
     };
     ws2.onerror = () => fail('Couldn’t reach the other computer’s server.');
+    ws2.onclose = () => fail('The other computer disconnected. Scan its code again.');   // (a wrong number: kicked)
   }
 
-  function onAdoptReply(p, r) {
-    if (!r || r.req !== p.req) return;
+  // A choice from the menu (only once the other computer let this phone in): ask OUR timer for the link
+  function shareTo(mode) {
+    const p = pending;
+    if (!p || !p.checked) return;
+    if (!peer || !hostOnline) return admStatus('This phone isn’t connected to its timer right now.', 'error');
+    $('admchoose').hidden = true;
+    p.req = Math.random().toString(36).slice(2, 12); p.mode = mode;
+    admStatus('Asking this timer for the link…');
+    later(p, 8000, 'This timer didn’t answer. Is it still connected?');
+    peer.send({ t: 'share', mode, req: p.req });
+  }
+
+  // Our timer answered with the link: deliver it to the other computer
+  function onShareLink(m) {
+    const p = pending;
+    if (!p || !p.req || m.req !== p.req) return;
+    if (m.error === 'not-admin') return fail('Only an admin phone can set up other computers. Scan the timer’s Admin code with this phone.');
+    if (m.error === 'old-server') return fail(oldServerText(p.mode));
+    if (typeof m.frag !== 'string') return;
+    admStatus('Sending it to the other computer…');
+    later(p, 10000, 'The other computer didn’t answer. Is its timer page open with phone control on?');
+    p.peer2.send({ t: 'adopt', req: p.req, mode: p.mode, frag: m.frag });
+  }
+
+  // What the other computer says: its proximity check, then its answer to the link
+  function onOther(p, r) {
+    if (!r || pending !== p) return;
+    if (r.t === 'pin-required') {
+      p.pin = p.pin || String(100 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900));
+      p.peer2.send({ t: 'pin', code: p.pin, name: 'Admin phone (setting up this computer)' });
+      admStatus('Type ' + p.pin + ' on the other computer: its share panel asks for this phone’s number.', 'ok', p.pin);
+      later(p, 90000, 'Nobody typed the number on the other computer in time. Scan its code again.');
+      return;
+    }
+    if (r.t === 'pin-ok') {
+      clearTimeout(p.timer);
+      p.checked = true;
+      admStatus('The other computer let this phone in. What should it become?', 'ok');
+      $('admchoose').hidden = false;
+      return;
+    }
+    if (r.t === 'pin-rejected') return fail('A wrong number was typed on the other computer. Scan its code again.');
+    if (!p.req || r.req !== p.req) return;
     const what = { control: 'a remote control', editor: 'a run sheet editor', runsheet: 'a run sheet display', countdown: 'a countdown display' }[p.mode] || 'a remote';
     if (r.t === 'adopt-ok') {
-      clearTimeout(p.timer);
       admStatus('Done: the other computer is opening ' + what + ' of this timer (someone there has 8 seconds to cancel).', 'ok');
       // Stay connected a little longer, to hear if it's cancelled
-      p.timer = setTimeout(() => { if (pending === p) { try { p.ws.close(); } catch (_) { /* gone */ } pending = null; } }, 12000);
+      clearTimeout(p.timer);
+      p.timer = setTimeout(() => { if (pending === p) { pending = null; try { p.ws.close(); } catch (_) { /* gone */ } } }, 12000);
     } else if (r.t === 'adopt-cancelled') {
       admStatus('Someone at the other computer cancelled.', 'error');
     } else if (r.t === 'adopt-refused') {

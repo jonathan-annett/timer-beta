@@ -36,8 +36,12 @@ with sync_playwright() as p:
         approve(t); phones.append((pc, ph, link))
     if not t.is_visible("#phone-panel"): t.click("#btnshare"); t.wait_for_timeout(500)
     print("rows:", rows())
-    t.once("dialog", lambda d: d.accept("Sam's phone"))
+    dialogs=[]; t.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))   # none: a native dialog stops the timer's page
     t.locator("#phone-panel .pp-dev").nth(0).locator("button[data-dev=rename]").click(); t.wait_for_timeout(300)
+    print("rename box:", t.is_visible("#phone-panel .pp-rename"), "| focused:", t.evaluate("document.activeElement.className"), "| dialogs:", dialogs)
+    t.locator("#phone-panel").screenshot(path=OUTDIR + "/devices_rename.png")
+    t.fill("#phone-panel .pp-newname", "Sam's phone"); t.press("#phone-panel .pp-newname", "Enter"); t.wait_for_timeout(300)
+    print("rename box after Enter:", t.is_visible("#phone-panel .pp-rename"))
     print("renamed:", rows())
     rv=t.locator("#phone-panel .pp-dev").nth(1).locator("button[data-dev=revoke]")
     rv.click(); t.wait_for_timeout(200); print("first click:", rv.inner_text())

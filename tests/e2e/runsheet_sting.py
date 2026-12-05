@@ -147,7 +147,7 @@ with sync_playwright() as p:
     e.click(".sting-use"); e.wait_for_timeout(1200)
     s = sheet()["f"]
     check("… Use this file: kept with the item like a browsed file", s and s["src"] == "file" and s["name"] == "b-short" and s["key"].startswith("rssting:f:"), s)
-    e.once("dialog", lambda d: d.accept()); e.click(row("f") + " button[data-act=sdel]"); e.wait_for_timeout(400)
+    e.click(row("f") + " button[data-act=sdel]"); e.click(".ask button:has-text('Remove')"); e.wait_for_timeout(400)
     e.click(row("f") + " button[data-act=sadd]"); e.wait_for_timeout(300); e.click(".sting-tab[data-mode=custom]")
     check("the folder's list is still there next time", e.locator("#sting-folder option").count() == 2 and not e.is_disabled(".sting-use"))
     e.click(".sting-tab[data-mode=stock]")

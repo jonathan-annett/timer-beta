@@ -90,7 +90,6 @@ with sync_playwright() as p:
         print("  ticked row 3: sheet (start - now, auto)", starts(), "| times unchanged:", shown()==before, shown())
         if name == "anchored":
             e.locator("#rs-table tbody tr").nth(0).locator("[data-field=duration]").fill("20"); e.keyboard.press("Enter"); t.wait_for_timeout(800)
-            e.on("dialog", lambda d: d.accept())
             print("  row 1 to 20 min (ripple stops at the tick):", shown())
         c.close()
 print("errors:", errs)

@@ -1015,7 +1015,7 @@
           if (data.layouts) editorLayouts = data.layouts;
           if (data.keyOverrides) editorOverrides = data.keyOverrides;
           renderEditorGrid();
-        } catch (_) { alert('Invalid layout JSON'); }
+        } catch (_) { _showDeckStatus('That file isn’t a layout (Export JSON makes one)', 'error'); }   // (not an alert(): it would stop the timer's page)
       };
       reader.readAsText(file);
     };
@@ -1029,8 +1029,18 @@
     // (the editor overlay covers the button bar, so it can't be a second click here).
     document.getElementById('btndeck')?.addEventListener('click', openEditor);
     document.getElementById('deck-connect-btn')?.addEventListener('click', () => device ? disconnectDeck() : connectDeck());
-    document.getElementById('deck-forget-btn')?.addEventListener('click', () => {
-      if (confirm('Forget this Stream Deck? You will need to grant permission again to reconnect.')) forgetDeck();
+    // Two clicks: a confirm() would stop the timer's page (the countdown, the phones) until answered (Dec 2026)
+    let forgetArmed = 0;
+    document.getElementById('deck-forget-btn')?.addEventListener('click', ev => {
+      const b = ev.currentTarget;
+      if (Date.now() - forgetArmed > 3000) {
+        forgetArmed = Date.now(); b.textContent = 'Sure? Permission is needed again';
+        b.title = 'Click again to forget this Stream Deck: to use it again, connect it and grant permission again';
+        setTimeout(() => { if (Date.now() - forgetArmed >= 3000) { b.textContent = 'Forget deck'; b.title = ''; } }, 3100);
+        return;
+      }
+      forgetArmed = 0; b.textContent = 'Forget deck'; b.title = '';
+      forgetDeck();
     });
     document.getElementById('deck-editor-close')?.addEventListener('click', closeEditor);
     document.getElementById('deck-save-btn')?.addEventListener('click', saveEditorChanges);

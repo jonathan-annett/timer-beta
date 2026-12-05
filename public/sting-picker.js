@@ -42,6 +42,9 @@
 var StingPicker = (function () {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // The page's own message box where it has one (window.timerAsk: the run sheet editor's, whose window is the
+  // timer's, so a native alert() stopped the countdown too; Dec 2026), else the browser's
+  const say = m => window.timerAsk ? window.timerAsk.alert(String(m)) : alert(m);
   const noExt = n => String(n || '').replace(/\.[A-Za-z0-9]{1,5}$/, '') || String(n || '');
   const fmtDur = sec => {                        // "20 min", "1 min 30 s" (as runsheet-core.js formatDuration)
     sec = Math.round(sec);
@@ -88,7 +91,7 @@ var StingPicker = (function () {
     const clip = clipFields(e);
     if (e.file) {
       const blob = await StingLibrary.source(e, list);
-      if (!blob) { alert('That clip’s file isn’t on this computer.'); return null; }
+      if (!blob) { say('That clip’s file isn’t on this computer.'); return null; }
       return { file: new File([blob], e.file, { type: blob.type || (e.media === 'video' ? 'video/mp4' : 'audio/mpeg') }), extra: { name: e.name, clip, lib: e.name } };
     }
     const url = await StingLibrary.source(e, list), base = e.stock ? list.find(x => x.name === e.stock) : null;
@@ -344,7 +347,7 @@ var StingPicker = (function () {
       if (!f) return null;
       const raw = f.file || await f.handle.getFile(), k = raw.size + ':' + raw.lastModified;
       if (f.pk !== k) { f.pk = k; f.pf = StingClip.playable(raw); }
-      try { return await f.pf; } catch (err) { f.pk = null; alert(err && err.message || err); return false; }
+      try { return await f.pf; } catch (err) { f.pk = null; say(err && err.message || err); return false; }
     };
     // The exclude tick: the selected file's (read from what's kept); ticking it is kept at once
     async function syncExclude() {
@@ -506,7 +509,7 @@ var StingPicker = (function () {
         const r = await StingClip.open({ src, name: entry.name, region: entry, media: entry.media, original: entry.stock || null,
           hideOriginal: index == null ? true : entry.hideOriginal === true, saveLabel: 'Save and use' });
         if (!r) return;
-        try { if (keep) await StingLibrary.keepFile(keep); } catch (err) { alert('Couldn’t keep the file in this browser: ' + (err && err.message || err)); return; }
+        try { if (keep) await StingLibrary.keepFile(keep); } catch (err) { say('Couldn’t keep the file in this browser: ' + (err && err.message || err)); return; }
         const e = StingLibrary.fromEdit(entry, Object.assign({}, r, { name: StingLibrary.freeName(r.name, index) }));
         if (!e) return;
         const list = StingLibrary.read();
@@ -526,7 +529,7 @@ var StingPicker = (function () {
       $d('#sting-fedit').addEventListener('click', async () => {
         let file; try { file = await folderFile(); } catch (_) { file = null; }
         if (file === false) return;
-        if (!file) { alert('That file can’t be read any more: choose the folder again.'); return; }
+        if (!file) { say('That file can’t be read any more: choose the folder again.'); return; }
         editAndUse({ name: noExt(file.name), file: file.name, size: file.size, media: /^video\//.test(file.type) ? 'video' : 'audio' }, file, null, file);
       });
       useBtn.addEventListener('click', async () => {
@@ -537,7 +540,7 @@ var StingPicker = (function () {
         } else if (mode === 'custom') {
           let file; try { file = await folderFile(); } catch (_) { file = null; }
           if (file === false) return;
-          if (!file) { alert('That file can’t be read any more: choose the folder again.'); return; }
+          if (!file) { say('That file can’t be read any more: choose the folder again.'); return; }
           close({ file });
         } else {
           const i = Number(mineSel.value), e = mine[i];

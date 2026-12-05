@@ -159,9 +159,18 @@
       finish('Revoked: it was disconnected and forgotten (it would need its number typed again).', true);
     });
     $('again').addEventListener('click', showCode);
+    // Two clicks: this window is the timer's (window.opener), so a confirm() here stopped the timer too (Dec 2026)
+    let newArmed = 0;
+    const NEW_LABEL = $('newcode').textContent;
     $('newcode').addEventListener('click', () => {
       const r = rc();
-      if (!r || !confirm('Make a new code? Every phone, display and Companion connection is signed out, and the code shown before stops working.')) return;
+      if (!r) return;
+      if (Date.now() - newArmed > 3000) {
+        newArmed = Date.now(); $('newcode').textContent = 'Sure? Every device is signed out';
+        setTimeout(() => { if (Date.now() - newArmed >= 3000) $('newcode').textContent = NEW_LABEL; }, 3100);
+        return;
+      }
+      newArmed = 0; $('newcode').textContent = NEW_LABEL;
       r.newCode();
       if (stage === 'qr') showCode(); else finish('New code: every device was signed out.', true);
     });

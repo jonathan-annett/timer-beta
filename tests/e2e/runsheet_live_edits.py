@@ -87,6 +87,6 @@ with sync_playwright() as p:
     e.click("#btn-back"); e.wait_for_timeout(1500); print("Back onto a -> hidden:", sheet()["a"][3], "| current:", json.loads(t.evaluate("localStorage.runsheet_state"))["currentId"])
     e.click("#btn-next"); e.wait_for_timeout(1500); e.click("#show-hidden") if e.is_visible("#show-hidden") and 'Hide' in e.text_content("#show-hidden") else None
     e.click("#rs-table tr[data-id=a] button[data-act=del]"); e.wait_for_timeout(500)
-    e.once("dialog", lambda d: d.accept()); e.click("#btn-reset"); e.wait_for_timeout(1500)
+    e.click("#btn-reset"); e.click(".ask button:has-text('Reset the show')"); e.wait_for_timeout(1500)
     print("reset -> a in sheet:", "a" in sheet())
 print("errors:", errs)
