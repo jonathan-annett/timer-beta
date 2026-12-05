@@ -76,6 +76,8 @@ with sync_playwright() as p:
     f = now()
     check("Now key before the show: — and dimmed", f["rs"]["body"] == "—" and f["fg"] == "#444444", (f["rs"], f["fg"]))
     check("Back before the show: dimmed, just its caption", back()["fg"] == "#444444" and not back()["rs"]["body"], back())
+    r.evaluate("StreamDeck.press(1, 'xl')"); r.wait_for_timeout(600)
+    check("Now pressed while dark: nothing happens (not paused)", not r.evaluate("document.documentElement.classList.contains('paused')") and now()["rs"]["cap"] != "⏸ PAUSED", now()["rs"])
     r.evaluate("window.runsheet.next()"); r.wait_for_timeout(1500)
     check("Back on the first item: where it goes, Before the show", back()["rs"]["cap"] == "◀ BACK" and back()["rs"]["body"] == "Before the show", back()["rs"])
     f = now(); hm = r.evaluate("(d => String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'))(new Date())")
@@ -85,6 +87,14 @@ with sync_playwright() as p:
     r.locator("#g").screenshot(path=OUTDIR + "/rs_now_key.png")
     r.evaluate("window.runsheet.next()"); r.wait_for_timeout(1200)
     check("… and follows the show (Next: Panel)", now()["rs"]["body"] == "Panel", now()["rs"])
+    r.evaluate("StreamDeck.press(1, 'xl')"); r.wait_for_timeout(800)
+    f = now()
+    check("Now pressed: pauses; the key says ⏸ PAUSED over the item, in Pause's colours", f["rs"]["cap"] == "⏸ PAUSED" and f["rs"]["body"] == "Panel" and f["bg"] == "#2d1a00", (f["rs"], f["bg"]))
+    r.evaluate("""(() => { const g = document.createElement('div'); g.id='g3'; g.style.cssText='position:fixed;left:10px;top:10px;z-index:2147483647;display:grid;grid-template-columns:repeat(4,96px);gap:6px;padding:10px;background:#333';
+      StreamDeck.faces('xl').slice(0, 4).forEach(f => { const c = document.createElement('canvas'); c.width = c.height = 96; DeckFace.paint(c.getContext('2d'), f, 96); g.appendChild(c); }); document.body.appendChild(g); })()""")
+    r.locator("#g3").screenshot(path=OUTDIR + "/rs_now_paused.png"); r.evaluate("document.getElementById('g3').remove()")
+    r.evaluate("StreamDeck.press(1, 'xl')"); r.wait_for_timeout(800)
+    check("… pressed again: resumes, NOW again", now()["rs"]["cap"] == "NOW" and now()["bg"] == "#0b2a4a", (now()["rs"], now()["bg"]))
     check("Back then names the item it goes back to (as Next does)", back()["rs"]["body"].startswith("Keynote"), back()["rs"])
     r.evaluate("""(() => { const g = document.createElement('div'); g.id='g2'; g.style.cssText='position:fixed;left:10px;top:10px;z-index:2147483647;display:grid;grid-template-columns:repeat(4,96px);gap:6px;padding:10px;background:#333';
       StreamDeck.faces('xl').slice(0, 4).forEach(f => { const c = document.createElement('canvas'); c.width = c.height = 96; DeckFace.paint(c.getContext('2d'), f, 96); g.appendChild(c); }); document.body.appendChild(g); })()""")

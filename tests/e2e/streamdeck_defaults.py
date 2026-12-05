@@ -22,6 +22,7 @@ def check(name, ok, got=None):
     if not ok: errs.append(name)
 
 OLD_XL = ["preset_10","preset_20","preset_30","preset_45","preset_60","preset_90","preset_120","preset_180","message","message","message_clear","rs_prev","rs_next","rs_status","countdown_major","countdown_minor","start_restart","pause_resume","add_1min","sub_1min","add_15sec","sub_15sec","undo_pause","toggle_preset_arm","toggle_bar","toggle_time","toggle_messages","toggle_presenter","catch_up","brightness_cycle","video_stop","video_rewind"]
+PREV_XL = ["preset_10","preset_20","preset_30","preset_45","preset_60","preset_90","preset_120","keypad","message","message","message_clear","rs_prev","rs_next","rs_status","countdown_major","countdown_minor","sub_1min","add_1min","sub_15sec","add_15sec","catch_up","undo_pause","pause_resume","brightness_cycle","toggle_bar","toggle_time","toggle_messages","toggle_presenter","toggle_quiet","sting_fade","toggle_preset_arm","start_restart"]   # until Dec 2026
 MINE_MK2 = ["start_restart"] + ["empty"] * 14
 INIT = ("if(!localStorage.__s){localStorage.clear();localStorage.__s=1;localStorage.internetTimeError='0';localStorage.whatsnew_seen='2099-01-01';"
         "localStorage.streamdeck_layout_xl=%s;localStorage.streamdeck_layout_mk2=%s}") % (json.dumps(json.dumps(OLD_XL)), json.dumps(json.dumps(MINE_MK2)))
@@ -33,6 +34,10 @@ with sync_playwright() as p:
     xl = t.evaluate("StreamDeck.faces('xl').map(f => f.a)")
     check("an XL layout stored as an old default follows the new one (the phone's virtual XL too)", xl[7] == "keypad" and xl[31] == "start_restart" and xl != OLD_XL, xl[:8])
     check("… and isn't stored any more", t.evaluate("localStorage.streamdeck_layout_xl") is None)
+    check("the XL default: Schedule in row 1, Back · Now · Next in row 2", xl[6] == "rs_status" and xl[11:14] == ["rs_prev", "rs_now", "rs_next"], xl[:16])
+    t.evaluate("l => { localStorage.streamdeck_layout_xl = JSON.stringify(l); }", PREV_XL); t.reload(); t.wait_for_timeout(1000)
+    xl = t.evaluate("StreamDeck.faces('xl').map(f => f.a)")
+    check("an XL on the previous default (before Back · Now · Next) follows the new one", xl[11:14] == ["rs_prev", "rs_now", "rs_next"] and t.evaluate("localStorage.streamdeck_layout_xl") is None, xl[:16])
     mk2 = t.evaluate("StreamDeck.faces('mk2').map(f => f.a)")
     check("a customised layout is kept", mk2 == MINE_MK2, mk2[:3])
     # Saving in the editor stores only what differs from the default

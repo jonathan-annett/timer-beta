@@ -186,7 +186,9 @@
     message_clear:    { label: 'Clear\nmessage', group: 'Messages', cmd: () => _sendCmd({ cmd: 'custommessage', text: '' }) },
     // Run sheet (see runsheet.js). Next shows the upcoming item's name; Schedule shows ahead/behind.
     rs_prev:          { label: '◀ Back',    group: 'Run sheet', rsKey: 'prev',   cmd: () => _sendCmd({ cmd: 'runsheetprev' }) },
-    rs_now:           { label: 'Now',       group: 'Run sheet', rsKey: 'now',    cmd: null },   // the item running now, and its time (rs_current, rs_current_time)
+    // Now: the item running now and its time (rs_current, rs_current_time); pressed, it pauses or resumes,
+    // so Back · Now · Next work the show (the owner's design, Dec 2026). Dark, it does nothing.
+    rs_now:           { label: 'Now ⏸',     group: 'Run sheet', rsKey: 'now',    cmd: () => { if (rs.active && rs.now) _sendCmd({ cmd: 'pause' }); } },
     rs_next:          { label: 'Next ▶',    group: 'Run sheet', rsKey: 'next',   cmd: () => _sendCmd({ cmd: 'runsheetnext' }) },
     rs_status:        { label: 'Schedule',  group: 'Run sheet', rsKey: 'status', cmd: null },
     custom_msg:       { label: 'Type\nmessage', group: 'Messages', cmd: () => _sendCmd({ cmd: 'keys', keys: ['c'] }) },
@@ -203,7 +205,7 @@
 
   // ─── Default layouts per model ────────────────────────────────────────────
 
-  const DEFAULT_LAYOUTS = {   // the owner's layouts (Nov 2026: Keypad on the MK.2 and XL)
+  const DEFAULT_LAYOUTS = {   // the owner's layouts (Nov 2026: Keypad on the MK.2 and XL; Dec 2026: Back · Now · Next on the XL)
     mini: ['preset_30','undo_pause','pause_info','sub_1min','add_1min','start_info'],
     mk2: [
       'preset_10','preset_20','preset_30','preset_45','keypad',
@@ -211,8 +213,8 @@
       'toggle_bar','toggle_time','toggle_messages','toggle_preset_arm','start_restart',
     ],
     xl: [
-      'preset_10','preset_20','preset_30','preset_45','preset_60','preset_90','preset_120','keypad',
-      'message','message','message_clear','rs_prev','rs_next','rs_status','countdown_major','countdown_minor',
+      'preset_10','preset_20','preset_30','preset_45','preset_60','preset_90','rs_status','keypad',
+      'message','message','message_clear','rs_prev','rs_now','rs_next','countdown_major','countdown_minor',
       'sub_1min','add_1min','sub_15sec','add_15sec','catch_up','undo_pause','pause_resume','brightness_cycle',
       'toggle_bar','toggle_time','toggle_messages','toggle_presenter','toggle_quiet','sting_fade','toggle_preset_arm','start_restart',
     ],
@@ -230,6 +232,7 @@
       'preset_10,preset_20,preset_30,preset_45,preset_60,start_restart,pause_resume,add_1min,sub_1min,undo_pause,toggle_bar,toggle_time,toggle_messages,toggle_presenter,custom_msg',
     ],
     xl: [
+      'preset_10,preset_20,preset_30,preset_45,preset_60,preset_90,preset_120,keypad,message,message,message_clear,rs_prev,rs_next,rs_status,countdown_major,countdown_minor,sub_1min,add_1min,sub_15sec,add_15sec,catch_up,undo_pause,pause_resume,brightness_cycle,toggle_bar,toggle_time,toggle_messages,toggle_presenter,toggle_quiet,sting_fade,toggle_preset_arm,start_restart',
       'preset_10,preset_20,preset_30,preset_45,preset_60,preset_90,preset_120,preset_180,message,message,message_clear,rs_prev,rs_next,rs_status,countdown_major,countdown_minor,start_restart,pause_resume,add_1min,sub_1min,add_15sec,sub_15sec,undo_pause,toggle_preset_arm,toggle_bar,toggle_time,toggle_messages,toggle_presenter,catch_up,brightness_cycle,video_stop,video_rewind',
       'preset_10,preset_20,preset_30,preset_45,preset_60,preset_90,preset_120,preset_180,message,message,message_clear,rs_prev,rs_next,rs_status,countdown_major,countdown_minor,start_restart,pause_resume,add_1min,sub_1min,add_15sec,sub_15sec,undo_pause,custom_msg,toggle_bar,toggle_time,toggle_messages,toggle_presenter,catch_up,brightness_cycle,video_stop,video_rewind',
       'preset_10,preset_20,preset_30,preset_45,preset_60,preset_90,preset_120,preset_180,message,message,message_clear,rs_prev,rs_next,rs_status,countdown_major,countdown_minor,start_restart,pause_resume,add_1min,sub_1min,add_15sec,sub_15sec,undo_pause,custom_msg,toggle_bar,toggle_time,toggle_messages,toggle_presenter,catch_up,brightness_cycle,empty,empty',
@@ -804,6 +807,7 @@
       const on = rs.active && (action.rsKey === 'prev' ? rs.canBack : action.rsKey === 'next' ? !!rs.next : action.rsKey === 'now' ? !!rs.now : true);
       if (!on) { bg = '#0d0d0d'; fg = '#444444'; }
       else if (action.rsKey === 'next') { bg = override.bg || '#0e3a12'; fg = override.fg || '#8dff8d'; }
+      else if (action.rsKey === 'now' && deckState.pausing) { bg = '#2d1a00'; fg = '#ff9900'; }   // as Pause / Resume shows it
       else if (action.rsKey === 'now') { bg = override.bg || '#0b2a4a'; fg = override.fg || '#9fd0ff'; }
       else if (action.rsKey === 'prev') { bg = override.bg || '#1a1a2e'; fg = override.fg || '#ffffff'; }
       else if (rs.late != null && rs.late >= 30)  { bg = '#3a0d0d'; fg = '#ff7777'; }
@@ -821,7 +825,7 @@
     }
     if (action.rsKey && rs.active) {
       // Small caption on top, content below
-      const cap = action.rsKey === 'next' ? 'NEXT ▶' : action.rsKey === 'prev' ? '◀ BACK' : action.rsKey === 'now' ? 'NOW' : 'SCHEDULE';
+      const cap = action.rsKey === 'next' ? 'NEXT ▶' : action.rsKey === 'prev' ? '◀ BACK' : action.rsKey === 'now' ? (deckState.pausing ? '⏸ PAUSED' : 'NOW') : 'SCHEDULE';
       const body = action.rsKey === 'next' ? rs.next : action.rsKey === 'prev' ? (rs.canBack ? rs.back : '') : action.rsKey === 'now' ? (rs.now || '—') : action.rsKey === 'status' ? (rs.status || '—') : '';
       f.rs = { cap, body, status: action.rsKey === 'status' };
       if (action.rsKey === 'now' && rs.now && rs.nowTime) f.rs.foot = rs.nowTime;
