@@ -58,7 +58,7 @@
     <div id="s-qr"><p>Scan with the phone’s camera. It opens as a <span id="sharesize"></span>, controlling this timer. The code goes as soon as a phone picks it up.</p><div id="qr"></div></div>
     <div id="s-wait" hidden><p id="waitwho"></p><input id="askpin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="###"><br><button id="refuse" title="Not yours? Disconnect it">Refuse</button></div>
     <div id="s-done" hidden><p id="donemsg"></p><button id="revoke" hidden title="Disconnect it and forget it: it would need its number typed again">Revoke</button> <button id="again">Show the code again</button></div>
-    <div class="foot"><button id="newcode" title="A new code: every phone, display and Companion connection is signed out, and the code shown before stops working">New code (signs out every device)</button> <button id="shareclose">Done</button></div>
+    <div class="foot"><button id="newcode" title="Every phone, display and Companion connection is signed out, and the code shown before stops working (click twice)">Stop sharing (signs out every device)</button> <button id="shareclose">Done</button></div>
   </div></div>
   <div id="deck"><div id="keys"></div></div>
   <script src="deck-face.js?v=e2c509ed"></script>
@@ -98,7 +98,7 @@
     // (remoteControl.linkFor; sharing turned on if it was off). The code is taken off the screen as soon as a
     // phone connects (so someone passing can't pick it up too); its 3-digit number is typed here
     // (remoteControl.approve; the timer's share panel works too) or it's Refused; once in, Revoke throws it
-    // out again. New code signs out every device (the code shown before stops working).
+    // out again. Stop sharing (New code until Dec 2026) signs out every device (the code shown before stops working).
     const NAMES = { xl: 'Stream Deck XL', mk2: 'Stream Deck MK.2', mini: 'Stream Deck Mini' };
     const rc = () => { try { return window.opener && !window.opener.closed ? window.opener.remoteControl : null; } catch (_) { return null; } };
     $('more').addEventListener('click', () => { $('menu').hidden = !$('menu').hidden; });
@@ -166,13 +166,13 @@
       const r = rc();
       if (!r) return;
       if (Date.now() - newArmed > 3000) {
-        newArmed = Date.now(); $('newcode').textContent = 'Sure? Every device is signed out';
+        newArmed = Date.now(); $('newcode').textContent = 'Sure? Every device must scan again';
         setTimeout(() => { if (Date.now() - newArmed >= 3000) $('newcode').textContent = NEW_LABEL; }, 3100);
         return;
       }
       newArmed = 0; $('newcode').textContent = NEW_LABEL;
       r.newCode();
-      if (stage === 'qr') showCode(); else finish('New code: every device was signed out.', true);
+      if (stage === 'qr') showCode(); else finish('Every device was signed out; the old code no longer works.', true);
     });
     $('shareclose').addEventListener('click', () => { $('share').hidden = true; clearInterval(shareTimer); stage = null; $('qr').innerHTML = ''; });
     window.addEventListener('resize', fit);

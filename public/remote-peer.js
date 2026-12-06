@@ -271,7 +271,7 @@ var RemotePeer = (function () {
     'bad-code': 'That code didn’t work. Codes change every 30 seconds: type the one showing now.',
     'too-many': 'Too many wrong codes. Wait a minute, then try again.',
     'no-answer': 'The timer didn’t answer. Is its share panel still open?',
-    'refused': 'The timer didn’t accept this device. Try a new code.',
+    'refused': 'The timer didn’t accept this device. Try again with the timer’s code.',
     'bad-server': 'That pairing server address isn’t right.',
     'unreachable': 'Couldn’t reach the pairing server.',
   };

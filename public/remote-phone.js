@@ -21,7 +21,7 @@
   // (Long names server/room/key from older links still work.)
   // The last link opened is saved, so the page also works without one: from a bookmark, or as
   // an installed app (whose start URL has no #fragment). Good for a multi-day event; the timer
-  // keeps its keys until someone presses New code.
+  // keeps its keys until someone presses Stop sharing (New code until Dec 2026).
   const SAVED_LINK = 'remote_saved_link';
   const parse = frag => Object.fromEntries(new URLSearchParams(frag));
   let h = parse(location.hash.slice(1));
@@ -64,8 +64,8 @@
   function showMode() {
     postLink();
     if (waiting) return setBadge('off', 'timer offline', role === 'view'
-      ? 'waiting for the timer… (if this never connects, the pairing server may need updating, or the timer made a new code)'
-      : 'waiting for the timer… (if it made a new code, scan it)');
+      ? 'waiting for the timer… (if this never connects, the pairing server may need updating, or the timer stopped sharing: scan its new QR code)'
+      : 'waiting for the timer… (if it stopped sharing, scan its new QR code)');
     if (!ws || ws.readyState !== WebSocket.OPEN) return setBadge('off', 'reconnecting…');
     if (!hostOnline) return setBadge('off', 'timer offline', 'waiting for the timer…');
     if (peer && peer.mode === 'lan') setBadge('lan', '⚡ LAN direct');
@@ -117,7 +117,7 @@
         case 'error':
           // The room is gone when the timer has been closed for a while (overnight, say) or the
           // server restarted; it comes back with the same code when the timer reopens. So keep
-          // waiting, slowly. If the timer made a New code, this code never returns: scan again.
+          // waiting, slowly. If the timer pressed Stop sharing, this code never returns: scan again.
           if (m.reason === 'not-found' || m.reason === 'room-closed') {
             waiting = true; retry = 15000;
           } else if (m.reason === 'rejected') {

@@ -5,8 +5,9 @@
  * phone, state pushed to phones, and an allow-list for commands coming back.
  *
  * Phones get a link with the server, room and secret key in the URL fragment (never sent to
- * the web server). "New code" revokes every phone. The pairing survives reloads so phones
- * reconnect by themselves.
+ * the web server). "Stop sharing" (the button was "New code" until Dec 2026) revokes every phone
+ * and makes new keys; "Pause sharing" only disconnects them. The pairing survives reloads so
+ * phones reconnect by themselves.
  *
  * Three kinds of link (chosen in the panel before scanning), each with its own key: Control
  * (the room key), View only (countdown or run sheet display; view key) and Admin (admin key).
@@ -152,7 +153,7 @@
       hosted = false;
       pair.code = null;                      // asked for again when the server is back
       for (const id of [...peers.keys()]) removePeer(id);
-      if (!enabled) { setStatus('Off', 'idle'); return; }
+      if (!enabled) { setStatus('Paused', 'idle'); return; }
       setStatus(`Can't reach ${serverUrl()} — retrying…`, 'error');
       retryTimer = setTimeout(connect, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 15000);
@@ -1160,7 +1161,7 @@
   }
 
 
-  let statusText = 'Off', statusKind = 'idle';
+  let statusText = 'Paused', statusKind = 'idle';
   function setStatus(text, kind) { statusText = text; statusKind = kind; renderPanel(); }
 
   function panel() {
@@ -1187,7 +1188,7 @@
       ${GLASSES ? `<div class="pp-gl" style="display:none"><b>Your glasses</b> showing a pairing code? Type it here for the countdown on them:
         <span class="pp-askrow"><input class="pp-glcode" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" placeholder="######"><button class="pp-glgo">Pair glasses</button></span><div class="pp-glnote"></div></div>` : ''}
       <div class="pp-row"><button class="pp-pair" title="Show a 6-digit code to type on another computer on this network (no QR code or link needed)">Pair a computer</button></div>
-      <div class="pp-row"><button class="pp-copy">Copy link</button><button class="pp-renew" title="Disconnect all phones and make a new code">New code</button><button class="pp-toggle"></button></div>
+      <div class="pp-row"><button class="pp-copy">Copy link</button><button class="pp-renew" title="Sign out every phone, display and Companion: the QR code changes, and each device must scan the new one and pass the number check again (click twice)">Stop sharing</button><button class="pp-toggle"></button></div>
       <div class="pp-peers"></div>
       <div class="pp-rename" hidden><b>Name for this device</b> (e.g. “Sam’s phone”, “FOH overlay”):
         <span class="pp-askrow"><input class="pp-newname" maxlength="40" autocomplete="off"><button class="pp-nameok">Save</button><button class="pp-nameno">Cancel</button></span></div>
@@ -1241,16 +1242,18 @@
       renderPanel();
     }));
     el.querySelector('.pp-copy').addEventListener('click', () => navigator.clipboard && navigator.clipboard.writeText(phoneLink()));
-    // Two clicks, like Revoke: a confirm() would stop the timer's page until it's answered (Dec 2026)
+    // Two clicks, like Revoke: a confirm() would stop the timer's page until it's answered (Dec 2026).
+    // Called "New code" until Dec 2026: a revoked phone was told to "ask for a new code" (meaning
+    // the 6-digit one), and an operator could take that for this button and sign everyone out.
     let renewArmed = 0;
     el.querySelector('.pp-renew').addEventListener('click', ev => {
       const b = ev.currentTarget;
       if (Date.now() - renewArmed > 3000) {
-        renewArmed = Date.now(); b.textContent = 'Sure? Every phone is disconnected'; b.classList.add('pp-armed');
-        setTimeout(() => { if (Date.now() - renewArmed >= 3000) { b.textContent = 'New code'; b.classList.remove('pp-armed'); } }, 3100);
+        renewArmed = Date.now(); b.textContent = 'Sure? Every device must scan again'; b.classList.add('pp-armed');
+        setTimeout(() => { if (Date.now() - renewArmed >= 3000) { b.textContent = 'Stop sharing'; b.classList.remove('pp-armed'); } }, 3100);
         return;
       }
-      renewArmed = 0; b.textContent = 'New code'; b.classList.remove('pp-armed');
+      renewArmed = 0; b.textContent = 'Stop sharing'; b.classList.remove('pp-armed');
       pairing(true); restart(); renderPanel(true);
     });
     el.querySelector('.pp-nameok').addEventListener('click', () => saveRename());
@@ -1341,7 +1344,8 @@
     if (!el) return;
     const st = el.querySelector('.pp-status');
     st.textContent = statusText; st.dataset.kind = statusKind;
-    el.querySelector('.pp-toggle').textContent = enabled ? 'Turn off' : 'Turn on';
+    el.querySelector('.pp-toggle').textContent = enabled ? 'Pause sharing' : 'Resume sharing';   // (Turn off / on until Dec 2026)
+    el.querySelector('.pp-toggle').title = enabled ? 'Disconnect every device for now: they keep their access and come back by themselves on Resume' : 'Devices let in before reconnect by themselves';
     el.querySelector('.pp-qr').style.display = enabled ? '' : 'none';
     const mode = linkMode();
     el.querySelectorAll('.pp-modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
@@ -1477,7 +1481,7 @@
 
   // ─── Devices: names and revoking one ─────────────────────────────────────
   // Each approved device is known by its token, so its name follows it across reconnects. Revoke
-  // takes one device out (its approval goes, it's told and disconnected) without New code's
+  // takes one device out (its approval goes, it's told and disconnected) without Stop sharing's
   // starting everyone again; to come back it has to pass the proximity check.
   // The name is typed in a box under the list (outside .pp-peers, which every renderPanel() redraws),
   // not a prompt(): a prompt stops the timer's page, so the countdown, the deck and the phones froze
@@ -1620,7 +1624,7 @@
     clearTimeout(retryTimer);
     if (ws) { const s = ws; ws = null; s.close(); }
     for (const id of [...peers.keys()]) removePeer(id);
-    setStatus('Off', 'idle');
+    setStatus('Paused', 'idle');
   }
   function restart() {
     if (!enabled) return;
@@ -1650,7 +1654,7 @@
   }
 
   // "Take back control" (the touch ⋯ menu, once a friend has been let in): every device is told and
-  // dropped at once, the approvals go, New code makes their saved links useless, and sharing turns
+  // dropped at once, the approvals go, new keys make their saved links useless, and sharing turns
   // off. "Let a friend control this timer" starts again from scratch.
   function shared() { return enabled && (peers.size > 0 || approvedList().length > 0); }
   function takeBack() {
@@ -1686,7 +1690,7 @@
   }
   function approveFrom(id, entered) { const e = peers.get(id); if (e) { approvePeer(e, String(entered || '').trim()); renderPanel(); } }
   // …and refuse(id) (a device waiting for its number), revoke(token) (an approved one: told, disconnected,
-  // forgotten), newCode() (every device out, a new code: New code without the confirm, which the caller asks)
+  // forgotten), newCode() (every device out, new keys: Stop sharing without its second click, which the caller asks)
   function refuseFrom(id) { const e = peers.get(id); if (e && !e.approved) { rejectPeer(e); renderPanel(); } }
   function newCodeFrom() { pairing(true); restart(); renderPanel(true); }
   window.remoteControl = { open: openPanel, toggle: togglePanel, enable, disable, takeBack, linkFor, approve: approveFrom, refuse: refuseFrom, revoke: revokeDevice, newCode: newCodeFrom, get enabled() { return enabled; }, get shared() { return shared(); }, refresh: () => renderPanel(), get peers() { return peers; }, get state() { return state; } };
