@@ -241,12 +241,22 @@
   }
 
   function resetShow() {
+    const wasStandby = state.standby;
     state = Object.assign(emptyState(), { active: state.active });
     hardMiss.clear(); armedAt.clear();
     // Hidden items were deleted after they ran; kept only for the log, which a reset clears
     if (sheet.items.some(x => x.hidden)) { sheet.items = sheet.items.filter(x => !x.hidden); writeSheet(); }
-    if (isActive()) enterStandby();
+    if (isActive() && nextIndex(-1) >= 0) enterStandby();
+    else nothingToRun(wasStandby);
     commit();
+  }
+  // No item to stand by with (the sheet cleared, or only the finish left): the last item's name
+  // goes from the screen, and standby with it. Until Dec 2026 the name stayed after Clear and
+  // Reset show, and nothing on the timer could take it away.
+  function nothingToRun(wasStandby) {
+    state.standby = false;
+    if (wasStandby) api({ cmd: 'standby', on: false });
+    api({ cmd: 'itemmessage', text: '' });
   }
 
   // ─── Standby and auto start ───────────────────────────────────────────────
@@ -486,10 +496,10 @@
     const was = isActive();
     state.active = !!on;
     if (!state.active && state.standby) { state.standby = false; api({ cmd: 'standby', on: false }); }
+    if (!state.active) api({ cmd: 'itemmessage', text: '' });   // even with an empty sheet (was false): a name left up goes
     if (was && !state.active) {
       stopRunsheetVideo();
       stopStings();
-      api({ cmd: 'itemmessage', text: '' });
       if (state.ownDefault > 0) api({ cmd: 'default', msecs: state.ownDefault });
       state.ownDefault = null;
       api({ cmd: 'start' });
@@ -637,7 +647,16 @@
     if (state.currentId) {
       const i = idxOf(state.currentId);
       if (i >= 0) state.index = i;                                    // follow the item if rows moved
-      else state.index = Math.min(state.index, norm.items.length - 1); // deleted: stay near it
+      else {
+        state.index = Math.min(state.index, norm.items.length - 1); // deleted: stay near it
+        if (!state.finished) api({ cmd: 'itemmessage', text: '' });  // and its name goes from the screen
+      }
+    }
+    // Standing by: the name shown is the first item's, so it follows a change of first item, and goes
+    // (with standby) when there's none left
+    if (state.standby && state.index < 0) {
+      const first = isActive() ? nextIndex(-1) : -1;
+      if (first < 0) nothingToRun(true); else api({ cmd: 'itemmessage', text: norm.items[first].name });
     }
     commit();
   }

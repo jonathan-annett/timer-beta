@@ -16,8 +16,10 @@
   const code = document.getElementById('code'), msgEl = document.getElementById('msg');
   const server = new URLSearchParams(location.search).get('remote') || RemotePeer.defaultServer();
   const msg = (text, kind) => { msgEl.textContent = text; msgEl.className = kind || ''; };
-  // Sent back here by remote.html when the timer dropped this phone, or it was unpaired there
-  const LEFT = { revoked: 'The timer took this phone’s control away. To connect again, ask for a new code.', refused: 'The timer didn’t let this phone in. To try again, ask for a new code.', unpaired: 'This phone is unpaired. To connect to a timer, type the code it shows.' };
+  // Sent back here by remote.html when the timer dropped this phone, or it was unpaired there. Not
+  // "ask for a new code" (until Dec 2026): the timer's New code button (now Stop sharing) signs
+  // every device out; the same QR code lets this phone ask again.
+  const LEFT = { revoked: 'The timer took this phone’s access away. To connect again, ask the operator to open “share” on the timer, and scan its QR code.', refused: 'The timer didn’t let this phone in. To try again, scan the timer’s QR code again and type the number it asks for.', unpaired: 'This phone is unpaired. To connect to a timer, type the code it shows.' };
   const left = new URLSearchParams(location.search).get('left');
   if (LEFT[left]) msg(LEFT[left], left === 'unpaired' ? '' : 'bad');
 

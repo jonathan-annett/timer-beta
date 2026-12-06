@@ -6,7 +6,8 @@ SERVER = _os.environ.get('E2E_SERVER', 'wss://localhost:8443/')   # the pairing 
 import os, mimetypes
 from _proximity import approve   # the proximity check: type each new device's number on the timer
 # server: the share panel's device list: names (suggested by the device, Rename), Revoke one device
-# (two clicks: it's told, disconnected and has to pass the check again), and known devices not connected.
+# (two clicks: it's told, disconnected and has to pass the check again), known devices not connected,
+# Pause / Resume sharing, and Stop sharing (two clicks: every device out, a new link).
 from playwright.sync_api import sync_playwright
 ROOT=PUBLIC; BASE="https://timer.sophtwhere.com/beta/"
 def h(route, req):
@@ -49,6 +50,8 @@ with sync_playwright() as p:
     ph2=phones[1][1]
     print("revoked phone:", ph2.text_content("#pinmsg"), end=" ")
     ph2.wait_for_timeout(2500); print("| then:", ph2.url.split("/")[-1].split("?")[0], ph2.text_content("#msg"), "| saved link:", ph2.evaluate("localStorage.remote_saved_link || null"), "| rows:", rows(), "| approved:", t.evaluate("JSON.parse(localStorage.remote_approved).length"))
+    said=ph2.text_content("#msg")   # not "ask for a new code": that sent operators to the button that signs everyone out (Dec 2026)
+    if "QR code" not in said or "new code" in said: errs.append("revoked phone's advice: " + said)
     ph1=phones[0][1]; ph1.reload(); ph1.wait_for_timeout(2500)
     print("phone 1 reloaded, asked again:", ph1.is_visible("#pinwait"), "| rows:", rows())
     phones[0][0].close(); t.wait_for_timeout(1500)
@@ -57,4 +60,21 @@ with sync_playwright() as p:
     print("phone 1 gone, known:", rows())
     ph2.goto(phones[1][2]); ph2.wait_for_timeout(2500)   # its old link opened again: asked for a number
     print("revoked phone's link opened again, asked for a number:", ph2.is_visible("#pinwait"), ph2.text_content("#pincode"))
+    # Pause sharing / Resume sharing (Turn off / on until Dec 2026): devices keep their approval
+    if not t.is_visible("#phone-panel"): t.click("#btnshare"); t.wait_for_timeout(500)
+    known=t.evaluate("JSON.parse(localStorage.remote_approved).length")
+    tg=t.locator("#phone-panel .pp-toggle")
+    if tg.inner_text() != "Pause sharing": errs.append("toggle label: " + tg.inner_text())
+    tg.click(); t.wait_for_timeout(300)
+    if tg.inner_text() != "Resume sharing" or t.evaluate("JSON.parse(localStorage.remote_approved).length") != known: errs.append("paused: " + tg.inner_text())
+    tg.click(); t.wait_for_timeout(1500)
+    # Stop sharing (New code until Dec 2026): two clicks, then every approval goes and the link changes
+    rn=t.locator("#phone-panel .pp-renew")
+    if rn.inner_text() != "Stop sharing": errs.append("stop label: " + rn.inner_text())
+    rn.click(); t.wait_for_timeout(200)
+    print("Stop sharing, first click:", rn.inner_text(), "| approved:", t.evaluate("JSON.parse(localStorage.remote_approved).length"))
+    if "Sure?" not in rn.inner_text() or t.evaluate("JSON.parse(localStorage.remote_approved).length") != known: errs.append("stop first click: " + rn.inner_text())
+    rn.click(); t.wait_for_timeout(1500)
+    if t.evaluate("(localStorage.remote_approved || '[]')") not in ("[]",) or t.text_content("#phone-panel .pp-link") == link or dialogs: errs.append(("stop second click", t.evaluate("localStorage.remote_approved"), dialogs))
+    print("Stop sharing, second click: approved", t.evaluate("localStorage.remote_approved"), "| link changed:", t.text_content("#phone-panel .pp-link") != link)
 print("errors:", errs)

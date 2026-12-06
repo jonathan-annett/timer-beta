@@ -6,7 +6,7 @@ OUTDIR = _os.environ.get('E2E_OUT', '/tmp/timer-e2e'); _os.makedirs(OUTDIR, exis
 # Show on a phone… shows a QR code (gone once a phone picks it up); the phone's number typed on the playout
 # page lets it in (a token after, so a reload comes straight back); its keys are the deck's, with down and
 # up (a press starts an item, a tap stops it, a hold fades it); it may change its size; Revoke and a wrong
-# number put it out; Stop sharing ends it. On the demo, against the local pairing server (server.sh).
+# number put it out; Pause sharing (Stop sharing until Dec 2026) ends it. On the demo, against the local pairing server (server.sh).
 import mimetypes, os, sys
 from playwright.sync_api import sync_playwright
 SERVER = os.environ.get('E2E_SERVER', 'wss://localhost:8443/')   # the pairing server (run_all.sh; wss://localhost:8787/ws = the Cloudflare Worker via wrangler dev)
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     check("Revoke: the phone loses the keys and forgets the link", "took these keys away" in ph.text_content("#covermsg") and ph.evaluate("localStorage.playout_phone_link ?? null") is None, ph.text_content("#covermsg"))
 
     po.click("#ph-stop"); po.wait_for_timeout(500)
-    check("Stop sharing: the box goes, the button back to Show on a phone…", not po.is_visible("#phonebox") and po.text_content("#phoneshow") == "Show on a phone…")
+    check("Pause sharing: the box goes, the button back to Show on a phone…", not po.is_visible("#phonebox") and po.text_content("#phoneshow") == "Show on a phone…")
     b.close()
 
 print("errors:", errs)

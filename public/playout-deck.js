@@ -35,8 +35,8 @@
  * host a room of its own on the pairing server (playout_phone = {room, key, on, tokens}; on until Stop
  * sharing, so a reload hosts it again) and shows a QR code of playout-phone.html#r=…&k=…[&s=…]&dm=<size>,
  * taken off the screen once a phone picks it up. The phone passes the proximity check (the number it shows,
- * typed here; one wrong try and it's out; a token after, kept in tokens: Revoke takes it back, New code
- * signs every phone out) and is a board of its own: its own page and size, the faces sent as they change
+ * typed here; one wrong try and it's out; a token after, kept in tokens: Revoke takes it back, Stop sharing
+ * (New code until Dec 2026) signs every phone out; Pause sharing only disconnects them) and is a board of its own: its own page and size, the faces sent as they change
  * ({t:'deck', model, cols, rows, full, k}), and only key down / up ({t:'kd'|'ku', i}) and its size
  * ({t:'model'}) taken from it. Give to the timer is a blank key there.
  *
@@ -867,6 +867,7 @@ var PlayoutDeck = (function () {
         const p = phones.get(row.dataset.ph);
         if (p && p.pin && i.value.length === p.pin.length) approve(p.id, i.value);
       });
+      let newArmed = 0;
       $('phonebox').addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b) return;
@@ -875,7 +876,17 @@ var PlayoutDeck = (function () {
         if (b.dataset.phAct === 'refuse' && row) refuse(row.dataset.ph);
         else if (b.dataset.phAct === 'revoke') revoke(b.dataset.t);
         else if (b.id === 'ph-again') { qrOn = true; renderPhones(); }
-        else if (b.id === 'ph-new') { if (!confirm('A new code: every phone using these keys is signed out, and the code shown before stops working.')) return; unhost(); newShare(); qrOn = true; host(); renderPhones(); }
+        // Stop sharing (New code, then the timer's names, Dec 2026): two clicks, not a confirm(), which stopped
+        // this page (its cues and the phones) until answered. Pause sharing was called Stop sharing.
+        else if (b.id === 'ph-new') {
+          if (Date.now() - newArmed > 3000) {
+            newArmed = Date.now(); b.textContent = 'Sure? Every phone must scan again';
+            setTimeout(() => { if (Date.now() - newArmed >= 3000) b.textContent = 'Stop sharing'; }, 3100);
+            return;
+          }
+          newArmed = 0; b.textContent = 'Stop sharing';
+          unhost(); newShare(); qrOn = true; host(); renderPhones();
+        }
         else if (b.id === 'ph-stop') { share.on = false; saveShare(); qrOn = false; unhost(); renderPhones(); }
       });
     }

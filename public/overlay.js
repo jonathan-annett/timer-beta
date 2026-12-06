@@ -134,7 +134,7 @@
         case 'host-online': hostOnline = true; newPeer(); break;
         case 'error':
           // Gone while the timer is closed (or the server restarted): it comes back with the same
-          // room. If the timer made a New code it never does: unpair and pair again.
+          // room. If the timer pressed Stop sharing it never does: unpair and pair again.
           if (m.reason === 'not-found' || m.reason === 'room-closed') { waiting = true; retry = 15000; }
           else if (m.reason === 'rejected') refused = true;
           break;
